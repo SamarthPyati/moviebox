@@ -10,7 +10,7 @@ import { address, extend, recall, remember } from '@/lib/shown';
 import { withTransition } from '@/lib/transition';
 import { MOOD_IDS, useMood, voice } from '@/lib/mood';
 
-type Filters = { mood: string; genre: string; industry: string; gems: boolean; seed: number | null };
+type Filters = { mood: string; genre: string; industry: string; rating: string; gems: boolean; seed: number | null };
 // Shown at once when coming back, so that the page has its full height before the browser restores the scroll position.
 let lastOptions: Options | null = null;
 
@@ -24,6 +24,7 @@ const scripts: Record<string, [native: string, lang: string]> = {
   french: ['français', 'fr'], spanish: ['español', 'es'], italian: ['italiano', 'it'], iranian: ['فارسی', 'fa'],
 };
 
+const RATINGS = ['6', '7', '7.5', '8', '8.5', '9']; // as offered by the server
 const roll = () => Math.floor(Math.random() * 2 ** 32);
 
 // Kept in the address so that going back from a film shows the same draw.
@@ -31,7 +32,7 @@ function readFilters(): Filters {
   const q = new URLSearchParams(window.location.search);
   const mood = MOOD_IDS.includes(q.get('mood') ?? '') ? q.get('mood')! : 'any';
   const seed = q.get('seed');
-  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', gems: q.has('gems'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
+  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', rating: RATINGS.includes(q.get('rating') ?? '') ? q.get('rating')! : '', gems: q.has('gems'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
 }
 
 /** What to ask the server for, apart from the kind. */
@@ -40,14 +41,15 @@ function toQuery(f: Filters) {
   if (f.mood !== 'any') q.mood = f.mood;
   if (f.genre) q.genre = f.genre;
   if (f.industry) q.industry = f.industry;
+  if (f.rating) q.rating = f.rating;
   if (f.gems) q.discovery = 'hidden-gems';
   if (f.seed !== null) q.seed = String(f.seed);
   return q;
 }
 
 const copy = {
-  film: { path: '/', loading: 'Finding films...', end: 'That is every film that fits.', empty: 'No films left that fit. Try another mood, genre or industry.' },
-  series: { path: '/series/', loading: 'Finding series...', end: 'That is every series that fits.', empty: 'No series left that fit. Try another mood, genre or industry.' },
+  film: { path: '/', loading: 'Finding films...', end: 'That is every film that fits.', empty: 'No films left that fit. Try another mood, or clear a filter.' },
+  series: { path: '/series/', loading: 'Finding series...', end: 'That is every series that fits.', empty: 'No series left that fit. Try another mood, or clear a filter.' },
 };
 
 export default function Discover({ kind }: { kind: Kind }) {
@@ -75,13 +77,13 @@ export default function Discover({ kind }: { kind: Kind }) {
     api.preferences().then((p) => setTastes(p.tastes)).catch((e) => setError(message(e)));
   }, [kind]);
 
-  const { genre = '', industry = '', gems = false } = filters ?? {};
+  const { genre = '', industry = '', rating = '', gems = false } = filters ?? {};
   useEffect(() => { // again on each change, for the number of titles beside every choice
     const abort = new AbortController();
-    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(gems && { gems: 'true' }) }, abort.signal)
+    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(rating && { rating }), ...(gems && { gems: 'true' }) }, abort.signal)
       .then((o) => { lastOptions = o; setOptions(o); }).catch((e) => { if (!abort.signal.aborted) setError(message(e)); });
     return () => abort.abort();
-  }, [kind, genre, industry, gems]);
+  }, [kind, genre, industry, rating, gems]);
 
   useEffect(() => {
     if (!filters) return;
@@ -157,6 +159,7 @@ export default function Discover({ kind }: { kind: Kind }) {
           <Choice label="Genre" any="Any genre" find="Find a genre" value={genre} onChange={(g) => set({ genre: g })} items={options?.genres ?? []} />
           <Choice label="Industry" any="Any industry" find="Find an industry or language" value={industry} onChange={(i) => set({ industry: i })}
             items={(options?.industries ?? []).map((i) => ({ ...i, native: scripts[i.id]?.[0], lang: scripts[i.id]?.[1] }))} />
+          <Choice label="IMDb rating" any="Any IMDb rating" prefix="IMDb " value={rating} onChange={(r) => set({ rating: r })} items={options?.ratings ?? []} />
           <label className="flex cursor-pointer items-center gap-3 px-2 py-3 font-semibold">
             <input type="checkbox" checked={filters?.gems ?? false} onChange={(e) => set({ gems: e.target.checked })} className="check" />Hidden gems only
           </label>

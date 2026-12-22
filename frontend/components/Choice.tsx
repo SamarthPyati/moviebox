@@ -2,13 +2,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 export type Item = { id: string; label: string; count?: number; native?: string; lang?: string };
-type Props = { label: string; items: Item[]; value: string; onChange: (id: string) => void; any?: string; find?: string; compact?: boolean };
+type Props = { label: string; items: Item[]; value: string; onChange: (id: string) => void; any?: string; prefix?: string; find?: string; compact?: boolean };
 
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 /** A drop-down that shows every choice at once. `any` is the text when nothing is chosen, and makes the choice clearable.
-    `find` adds a search box, for long lists. */
-export default function Choice({ label, items, value, onChange, any, find, compact }: Props) {
+    `prefix` goes before the choice once made, where it would be unclear alone. `find` adds a search box, for long lists. */
+export default function Choice({ label, items, value, onChange, any, prefix = '', find, compact }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -19,6 +19,7 @@ export default function Choice({ label, items, value, onChange, any, find, compa
   const typed = useRef({ text: '', at: 0 });
   const id = useId();
   const chosen = items.find((i) => i.id === value);
+  const now = chosen ? prefix + chosen.label : any;
   const words = plain(query.trim());
   const shown = words ? items.filter((i) => plain(`${i.label} ${i.native ?? ''}`).includes(words)) : items;
 
@@ -73,14 +74,14 @@ export default function Choice({ label, items, value, onChange, any, find, compa
   return (
     <div ref={box} className="sm:relative">
       <div className={`field flex items-stretch !p-0 font-semibold ${any && chosen ? 'choice-set' : ''}`}>
-        <button ref={trigger} type="button" aria-label={`${label}: ${chosen?.label ?? any}`} aria-haspopup="listbox" aria-expanded={open}
+        <button ref={trigger} type="button" aria-label={`${label}: ${now}`} aria-haspopup="listbox" aria-expanded={open}
           onClick={() => (open ? close() : show())} onKeyDown={(e) => { if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); show(); } }}
           className={`flex items-center gap-3 ${compact ? 'px-3 py-2' : 'px-4 py-3'}`}>
-          {chosen?.label ?? any}
+          {now}
           <svg aria-hidden viewBox="0 0 14 9" className={`h-2 w-3.5 transition-[rotate] duration-200 ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m1 1 6 6 6-6" /></svg>
         </button>
         {any && chosen && (
-          <button type="button" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => { onChange(''); close(); }} className="grid w-11 place-content-center transition-transform active:scale-90">
+          <button type="button" aria-label={`Clear ${label}`} onClick={() => { onChange(''); close(); }} className="grid w-11 place-content-center transition-transform active:scale-90">
             <svg aria-hidden viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m1 1 10 10M11 1 1 11" /></svg>
           </button>
         )}
