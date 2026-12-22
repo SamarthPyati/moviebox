@@ -30,7 +30,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     r = await fetch(API + path, { ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new Error('Cannot reach the MovieBox server. Is the backend running?');
+    throw new Error('MovieBox is not running. Type movietime in your terminal, then try again.');
   }
   if (!r.ok) {
     const detail = (await r.json().catch(() => null))?.detail;
@@ -42,6 +42,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const send = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const api = {
+  checkIn: () => request('/health').catch(() => {}),
   options: (p: Record<string, string>, signal: AbortSignal) => request<Options>(`/options?${new URLSearchParams(p)}`, { signal }),
   recommendations: (p: Record<string, string>, signal: AbortSignal) =>
     request<{ results: Movie[] }>(`/recommendations?${new URLSearchParams(p)}`, { signal }),
