@@ -25,6 +25,8 @@ from .tmdb import TMDBClient, TMDBError, get_client, to_fields, year_of
 
 Kind = Literal["film", "series"]
 log = logging.getLogger("uvicorn.error")
+RATING_STEPS = (6, 7, 7.5, 8, 8.5, 9)  # the lowest IMDb ratings offered
+MinRating = Annotated[float, Query(ge=0, le=10, description="Lowest IMDb rating. Leaves out titles without one.")]
 REFRESH_AFTER = timedelta(days=3)  # streaming availability changes often
 
 
@@ -112,22 +114,25 @@ def health(session: DB):
 
 
 @api.get("/options")
-def options(session: DB, kind: Kind = "film", genre: str | None = None, industry: str | None = None, gems: bool = False):
+def options(session: DB, kind: Kind = "film", genre: str | None = None, industry: str | None = None, gems: bool = False,
+            rating: MinRating = 0):
     """What can be chosen, with how many titles each choice would leave given the other filters."""
     if industry and industry not in INDUSTRIES:
         raise HTTPException(422, "Unknown industry")
     index = get_indexes(session)[kind]
-    genres, languages = choices(index, genre, INDUSTRIES[industry][1] if industry else None, gems)
+    genres, languages, ratings = choices(index, genre, INDUSTRIES[industry][1] if industry else None, gems, rating)
     present = set(index.languages.tolist())
     return {"moods": [{"id": k, "label": f.label} for k, f in MOODS.items()], "tastes": list(TASTES),
             "genres": [{"id": g, "label": g, "count": genres[g]} for g in sorted(frozenset().union(*index.genres))],
             "industries": [{"id": k, "label": label, "count": sum(languages[x] for x in langs)}
-                           for k, (label, langs) in INDUSTRIES.items() if langs & present]}
+                           for k, (label, langs) in INDUSTRIES.items() if langs & present],
+            "ratings": [{"id": f"{step:g}", "label": f"{step:g} and up", "count": sum(n for r, n in ratings.items() if r >= step)}
+                        for step in RATING_STEPS]}
 
 
 @api.get("/recommendations")
 def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: str | None = None,
-                    industry: str | None = None,
+                    industry: str | None = None, rating: MinRating = 0,
                     discovery: Literal["balanced", "hidden-gems"] = "balanced",
                     limit: int = Query(24, ge=1, le=60),
                     shown: Annotated[str, Query(pattern=r"^(\d{1,9}(,\d{1,9})*)?$", max_length=30000, description="Ids already listed, to get the ones after")] = "",
@@ -140,7 +145,7 @@ def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: 
     indexes = get_indexes(session)
     picks = recommend(
         indexes[kind], facet_vectors(), library=indexes[None], mood=mood, tastes=get_preferences(session).tastes, genre=genre,
-        hidden_gems=discovery == "hidden-gems", languages=INDUSTRIES[industry][1] if industry else None, signals=library_signals(entries),
+        hidden_gems=discovery == "hidden-gems", languages=INDUSTRIES[industry][1] if industry else None, min_rating=rating, signals=library_signals(entries),
         exclude={e.movie_id for e in entries if e.watched or e.skipped or e.watchlist},
         watched={e.movie_id for e in entries if e.watched}, shown=[int(i) for i in shown.split(",") if i], limit=limit, seed=seed,
     )

@@ -50,6 +50,7 @@ class Index:
     quality: np.ndarray
     hidden_gem: np.ndarray
     languages: np.ndarray
+    ratings: np.ndarray | None = None  # from IMDb, 0 for none
     years: np.ndarray | None = None
     collections: np.ndarray | None = None  # which film series each belongs to, 0 for none
     directors: list[frozenset[str]] | None = None
@@ -63,6 +64,7 @@ class Index:
     def __post_init__(self):
         n = len(self.ids)
         self.row = {int(mid): i for i, mid in enumerate(self.ids)}
+        self.ratings = np.zeros(n) if self.ratings is None else self.ratings
         self.years = np.zeros(n, int) if self.years is None else self.years
         self.collections = np.zeros(n, int) if self.collections is None else self.collections
         self.directors = self.directors or [frozenset()] * n
@@ -172,7 +174,7 @@ def _history(index: Index, signals: dict[int, float], library: Index):
 
 def recommend(index: Index, facet_vectors: dict[str, np.ndarray], *, mood: str = "any",
               tastes: list[str] = (), genre: str | None = None, hidden_gems: bool = False,
-              languages: frozenset[str] | None = None,
+              languages: frozenset[str] | None = None, min_rating: float = 0,
               signals: dict[int, float] | None = None, library: Index | None = None, exclude: set[int] = frozenset(),
               watched: set[int] = frozenset(), shown: list[int] = (), limit: int = 24, seed: int | None = None) -> list[Pick]:
     """Rank the titles in index. Reactions in signals are looked up in library, which may hold more
@@ -210,6 +212,8 @@ def recommend(index: Index, facet_vectors: dict[str, np.ndarray], *, mood: str =
         allowed &= np.isin(index.languages, list(languages))
     if hidden_gems:
         allowed &= index.hidden_gem
+    if min_rating:
+        allowed &= index.ratings >= min_rating
     order = np.argsort(-total, kind="stable")
     ranked = order[allowed[order]].tolist()
     wild: set[int] = set()

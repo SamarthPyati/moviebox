@@ -23,9 +23,9 @@ _cached: tuple[tuple, dict[str | None, Index]] | None = None
 
 def get_indexes(session: Session) -> dict[str | None, Index]:
     """The catalogue in memory, by kind, with everything under None. Rebuilt only when titles are added or
-    re-embedded. The kinds are slices of one matrix, so the vectors are held once."""
+    re-embedded, or IMDb ratings change. The kinds are slices of one matrix, so the vectors are held once."""
     global _cached
-    version = tuple(session.execute(select(func.count(Movie.id), func.max(Movie.embedded_at))).one())
+    version = tuple(session.execute(select(func.count(Movie.id), func.max(Movie.embedded_at), func.sum(Movie.imdb_votes))).one())
     with _lock:
         if _cached is None or _cached[0] != version:
             _cached = (version, _load(session))
@@ -36,7 +36,7 @@ def _load(session: Session) -> dict[str | None, Index]:
     # vector_send is pgvector's binary form: a 4-byte header, then big-endian floats. Far cheaper than text.
     rows = session.execute(select(
         Movie.kind, Movie.id, func.vector_send(Movie.embedding, type_=LargeBinary).label("vector"), Movie.title, Movie.genres,
-        Movie.moods, Movie.quality, Movie.hidden_gem, Movie.language, Movie.year,
+        Movie.moods, Movie.quality, Movie.hidden_gem, Movie.language, Movie.year, Movie.imdb_rating,
         Movie.collection_id, Movie.directors, Movie.tmdb_id, Movie.related,
         func.jsonb_path_query_array(Movie.cast, cast("$[0 to 2].name", JSONPATH), type_=JSONB).label("leads"),
     ).order_by(Movie.kind, Movie.id)).all()
@@ -63,6 +63,7 @@ def _load(session: Session) -> dict[str | None, Index]:
             quality=np.array([r.quality for r in chunk], dtype=float),
             hidden_gem=np.array([r.hidden_gem for r in chunk], dtype=bool),
             languages=np.array([r.language for r in chunk], dtype=str),
+            ratings=np.array([r.imdb_rating or 0 for r in chunk], dtype=float),
             years=np.array([r.year or 0 for r in chunk], dtype=int),
             collections=np.array([r.collection_id or 0 for r in chunk], dtype=int),
             directors=[frozenset(r.directors) for r in chunk],
@@ -111,17 +112,21 @@ def shared_themes(session: Session, pairs: list[tuple[int, int]]) -> dict[int, l
     return {a: [k.split(" (")[0] for k in keywords[b] if k in set(keywords[a]) and not skip(k)][:3] for a, b in pairs}
 
 
-def choices(index: Index, genre: str | None, languages: Iterable[str] | None, hidden_gems: bool) -> tuple[Counter, Counter]:
-    """How many titles each genre and each language would give, with the other filters as they are."""
-    genres, spoken = Counter(), Counter()
-    for g, language, gem in zip(index.genres, index.languages.tolist(), index.hidden_gem.tolist()):
+def choices(index: Index, genre: str | None, languages: Iterable[str] | None, hidden_gems: bool,
+            min_rating: float) -> tuple[Counter, Counter, Counter]:
+    """How many titles each genre, language and IMDb rating would give, with the other filters as they are."""
+    genres, spoken, ratings = Counter(), Counter(), Counter()
+    for g, language, gem, rating in zip(index.genres, index.languages.tolist(), index.hidden_gem.tolist(), index.ratings.tolist()):
         if hidden_gems and not gem:
             continue
-        if not languages or language in languages:
+        in_language, in_genre, rated = not languages or language in languages, not genre or genre in g, rating >= min_rating
+        if in_language and rated:
             genres.update(g)
-        if not genre or genre in g:
+        if in_genre and rated:
             spoken[language] += 1
-    return genres, spoken
+        if in_genre and in_language:
+            ratings[rating] += 1
+    return genres, spoken, ratings
 
 
 def save_movies(session: Session, items: list[dict]) -> list[Movie]:

@@ -1,4 +1,7 @@
+from sqlalchemy import select
+
 from app.main import app
+from app.models import Movie
 from app.tmdb import get_client
 
 
@@ -74,3 +77,26 @@ def test_industry_filter(client):
     assert client.get("/recommendations", params={"industry": "nope"}).status_code == 422
     # Only industries that have films are offered.
     assert [i["id"] for i in client.get("/options").json()["industries"]] == ["english", "japanese"]
+
+
+def test_imdb_rating_filter(client, session):
+    films = list(session.scalars(select(Movie).order_by(Movie.id)))
+    everything = len(recs(client, limit=60))
+    for film, rating in zip(films, (8.5, 8.0, 7.9)):
+        film.imdb_rating, film.imdb_votes = rating, 100
+    session.commit()
+    assert {m["title"] for m in recs(client, rating=8, limit=60)} == {films[0].title, films[1].title}
+    assert {m["title"] for m in recs(client, rating=8, limit=60, seed=1)} == {films[0].title, films[1].title}
+    assert len(recs(client, limit=60)) == everything  # titles without a rating are only left out when asked
+    assert client.get("/recommendations", params={"rating": 11}).status_code == 422
+
+    count = lambda **p: {r["id"]: r["count"] for r in client.get("/options", params=p).json()["ratings"]}
+    assert count() == {"6": 3, "7": 3, "7.5": 3, "8": 2, "8.5": 1, "9": 0}
+    assert count(rating=8.5) == count()  # what choosing another rating instead would give
+    genre = films[0].genres[0]
+    narrowed = {g["id"]: g["count"] for g in client.get("/options", params={"rating": 8.5}).json()["genres"]}
+    assert narrowed[genre] == 1 and sum(narrowed.values()) == len(films[0].genres)
+
+    films[2].imdb_rating, films[2].imdb_votes = 8.2, 101  # as a ratings refresh would
+    session.commit()
+    assert len(recs(client, rating=8, limit=60)) == 3
