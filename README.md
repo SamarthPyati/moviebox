@@ -1,4 +1,4 @@
-# CineMood
+# Samarth Pyati's MovieBox
 
 Mood-first film and series discovery that learns from your ratings. Single user, runs on your own machine.
 
@@ -114,7 +114,7 @@ matches likelier, plus about one in seven wild cards. Choosing a mood on its own
 
 ```bash
 backend/scripts/db.sh start
-cd backend && .venv/bin/python -m pytest -q tests   # uses a separate cinemood_test database
+cd backend && .venv/bin/python -m pytest -q tests   # uses a separate moviebox_test database
 cd frontend && npm run lint
 ```
 

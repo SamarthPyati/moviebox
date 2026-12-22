@@ -1,13 +1,13 @@
 # Transitions
 
-Reusable motion recipes, with the versions used in CineMood. They are plain CSS and browser APIs, with
+Reusable motion recipes, with the versions used in MovieBox. They are plain CSS and browser APIs, with
 no animation library, so they copy into any project. The JavaScript helper assumes React.
 
 ## Rules
 
 1. **Motion answers an action.** Something moves because the person did something, and it shows what changed.
    No fade-in on scroll, no hover animation on every card.
-2. **One big idea per product.** In CineMood it is the room changing colour. Everything else stays small.
+2. **One big idea per product.** In MovieBox it is the room changing colour. Everything else stays small.
 3. **Three speeds are enough.** Set them once and never write a duration inline.
 4. **Never block input.** The page must stay clickable while things move.
 5. **Reduced motion is part of the feature.** Everything must still work, instantly, with motion off.
@@ -27,7 +27,7 @@ no animation library, so they copy into any project. The JavaScript helper assum
 
 ## Choosing one
 
-| When | Use | In CineMood |
+| When | Use | In MovieBox |
 | --- | --- | --- |
 | The context or theme changes | 1. Room change | Picking a mood, opening a film, light or dark theme |
 | A list is reordered, filtered or replaced | 2. Glide and swap | "Surprise me", moods, filters |

@@ -30,7 +30,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     r = await fetch(API + path, { ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new Error('Cannot reach the CineMood server. Is the backend running?');
+    throw new Error('Cannot reach the MovieBox server. Is the backend running?');
   }
   if (!r.ok) {
     const detail = (await r.json().catch(() => null))?.detail;
