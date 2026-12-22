@@ -33,6 +33,19 @@ Open http://localhost:3000 (API docs: http://localhost:3000/docs). Ctrl+C stops 
 both the pages and the API; the pages are rebuilt only when their code has changed. The database keeps
 running on port 5433; stop it with `backend/scripts/db.sh stop`.
 
+### Open it from any terminal
+
+```bash
+ln -s "$PWD/movietime" ~/.local/bin/movietime   # once, from the project folder; any folder on your PATH works
+movietime          # starts MovieBox in the background if needed, and opens it in your browser
+movietime stop
+movietime status
+```
+
+It quits by itself, database included, half an hour after the last MovieBox tab is closed. Set
+`MOVIEBOX_QUIT_AFTER` to another number of minutes, or 0 to keep it running, and `MOVIEBOX_PORT` if 3000 is taken.
+Its log is `~/Library/Logs/MovieBox.log`. If you move the project folder, make the link again.
+
 To change the code, use `./dev.sh` instead. It reloads on every edit, but needs several times the memory.
 
 See [HOSTING.md](HOSTING.md) for free ways to reach it from other devices, and

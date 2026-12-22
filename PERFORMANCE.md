@@ -31,6 +31,10 @@ after. The later move to audience data did change them, at a cost of about 1 ms 
    same time, over a connection that stays open.
 7. **Smaller answers.** Responses are compressed, and built files are cached by the browser for good.
 8. **A smaller Postgres.** Settings suit one person instead of a server (`backend/scripts/db.sh`).
+9. **Nothing runs when unused.** Started with `movietime`, the app and its database quit half an hour after the last
+   tab is closed. Open pages check in once a minute. Starting again takes about a second.
+10. **Only the needed fonts.** Letters for other alphabets are downloaded when a title needs them, not on every visit.
+    The first page is about 250 KB in all, without posters.
 
 ## Not worth doing yet
 
