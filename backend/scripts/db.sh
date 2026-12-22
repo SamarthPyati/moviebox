@@ -1,5 +1,5 @@
 #!/bin/bash
-# Project-local Postgres (data in backend/.pgdata, port 5433). Usage: db.sh start|stop|status
+# Project-local Postgres (data in backend/.pgdata, port 5433). Usage: db.sh start|stop|stop-if-unused|status
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP_BIN=/Applications/Postgres.app/Contents/Versions/latest/bin
@@ -25,7 +25,10 @@ case "${1:-start}" in
       psql -q -h 127.0.0.1 -p $PORT -U moviebox -d "$db" -c "set client_min_messages=warning; create extension if not exists vector"
     done
     echo "Postgres ready on 127.0.0.1:$PORT" ;;
+  stop-if-unused)
+    others=$(psql -h 127.0.0.1 -p $PORT -U moviebox -d postgres -Atc "select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()")
+    if [ "$others" = 0 ]; then pg_ctl -D "$DATA" -m fast stop; else echo "Database still in use, left running"; fi ;;
   stop) pg_ctl -D "$DATA" -m fast stop ;;
   status) pg_ctl -D "$DATA" status ;;
-  *) echo "usage: db.sh start|stop|status" >&2; exit 1 ;;
+  *) echo "usage: db.sh start|stop|stop-if-unused|status" >&2; exit 1 ;;
 esac

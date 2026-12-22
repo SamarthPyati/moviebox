@@ -1,5 +1,9 @@
+import threading
+import time
+
 from sqlalchemy import select
 
+from app import main
 from app.main import app
 from app.models import Movie
 from app.tmdb import get_client
@@ -100,3 +104,18 @@ def test_imdb_rating_filter(client, session):
     films[2].imdb_rating, films[2].imdb_votes = 8.2, 101  # as a ratings refresh would
     session.commit()
     assert len(recs(client, rating=8, limit=60)) == 3
+
+
+def test_quits_only_once_unused(client, monkeypatch):
+    quits = []
+    monkeypatch.setattr(main.os, "kill", lambda *a: quits.append(time.monotonic()))
+    client.get("/health")
+    watcher = threading.Thread(target=main.quit_when_unused, args=(threading.Event(), 0.4))
+    watcher.start()
+    for _ in range(8):  # an open page checking in
+        time.sleep(0.1)
+        client.get("/health")
+    assert not quits
+    last = time.monotonic()
+    watcher.join(3)
+    assert len(quits) == 1 and quits[0] - last > 0.3

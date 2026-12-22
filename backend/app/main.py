@@ -1,5 +1,8 @@
 import logging
+import os
+import signal
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -30,6 +33,18 @@ MinRating = Annotated[float, Query(ge=0, le=10, description="Lowest IMDb rating.
 REFRESH_AFTER = timedelta(days=3)  # streaming availability changes often
 
 
+_last_request = time.monotonic()
+
+
+def quit_when_unused(stop: threading.Event, seconds: float) -> None:
+    """Shut the server down once nothing has asked for anything for a while. Open pages check in every minute."""
+    while not stop.wait(min(seconds / 4, 60)):
+        if time.monotonic() - _last_request > seconds:
+            log.info("Not used for a while, so quitting")
+            os.kill(os.getpid(), signal.SIGTERM)
+            return
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
@@ -39,6 +54,8 @@ async def lifespan(_: FastAPI):
     facet_vectors()
     stop = threading.Event()
     threading.Thread(target=imdb.run_scheduler, args=(stop,), name="imdb-scheduler", daemon=True).start()
+    if settings.quit_after_minutes:
+        threading.Thread(target=quit_when_unused, args=(stop, settings.quit_after_minutes * 60), name="quit-when-unused", daemon=True).start()
     yield
     stop.set()
 
@@ -47,6 +64,20 @@ app = FastAPI(title="MovieBox API", version="0.2.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin], allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 api = APIRouter(prefix="/api")
+
+
+class NoteUse:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        global _last_request
+        if scope["type"] == "http":
+            _last_request = time.monotonic()
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(NoteUse)
 
 DB = Annotated[Session, Depends(get_session)]
 TMDB = Annotated[TMDBClient | None, Depends(get_client)]
@@ -110,7 +141,7 @@ def get_movie(session: Session, movie_id: int) -> Movie:
 
 @api.get("/health")
 def health(session: DB):
-    return {"status": "ok", "titles": session.scalar(select(func.count(Movie.id))), "tmdb": bool(settings.tmdb_api_key)}
+    return {"app": "MovieBox", "status": "ok", "titles": session.scalar(select(func.count(Movie.id))), "tmdb": bool(settings.tmdb_api_key)}
 
 
 @api.get("/options")
