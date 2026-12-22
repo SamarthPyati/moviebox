@@ -9,7 +9,7 @@ import './globals.css';
 const display = Anybody({ subsets: ['latin', 'latin-ext'], axes: ['wdth'], variable: '--font-display' });
 const text = Hanken_Grotesk({ subsets: ['latin', 'latin-ext'], variable: '--font-text' });
 
-export const metadata: Metadata = { title: 'CineMood', description: 'Find a film or series to fit your mood.' };
+export const metadata: Metadata = { title: "Samarth Pyati's MovieBox", description: 'Find a film or series to fit your mood.' };
 
 // Runs before the page is drawn, so a saved theme never flashes the wrong one.
 const themeScript = `(()=>{let t;try{t=localStorage.getItem('theme')}catch{}document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'})()`;
@@ -21,7 +21,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body data-mood="any" className="font-sans">
         <div className="mx-auto max-w-[88rem] px-5 md:px-10">
           <header className="grid grid-cols-[1fr_auto] items-center gap-x-8 gap-y-2 py-5 md:grid-cols-[auto_auto_1fr_auto]">
-            <Link href="/" className="font-display text-2xl font-extrabold">CineMood</Link>
+            {/* Credited the way a film is: the maker's name, small, over the title. */}
+            <Link href="/" className="byline font-display"><span>Samarth Pyati&rsquo;s</span> <b>MovieBox</b></Link>
             <div className="order-last col-span-2 md:order-none md:col-span-1"><Nav /></div>
             <div className="order-last col-span-2 md:order-none md:col-span-1"><Search /></div>
             <ThemeToggle />

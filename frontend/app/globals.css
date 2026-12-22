@@ -50,6 +50,10 @@ body::before {
 
 @layer components {
   .voice { font-family: var(--font-display), sans-serif; font-variation-settings: 'wdth' var(--wdth); font-weight: var(--wght); line-height: 1; text-wrap: balance; }
+  .byline { @apply grid w-max leading-none; }
+  .byline span { @apply text-soft; font-size: 0.88rem; font-weight: 350; font-variation-settings: 'wdth' 118; margin-bottom: 0.3rem; }
+  .byline b { @apply text-2xl font-extrabold leading-none; }
+
   .heading { @apply font-display text-2xl font-bold leading-tight; }
 
   /* Fills from the left on hover, sinks when pressed. */
