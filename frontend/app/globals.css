@@ -1,0 +1,156 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Registered as colours so the browser can fade them, and everything mixed from them, together. */
+@property --ground { syntax: '<color>'; inherits: true; initial-value: #15231f; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #d3ddd2; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #8fb8a2; }
+
+/* A mood is the light in the room, by night (dark theme) and by day (light theme), and a voice: the width and
+   weight of the lettering. Colours are low in saturation, and never pure black or white, to stay easy on the eyes. */
+[data-mood='any'] { --night: #15231f; --night-ink: #d3ddd2; --night-accent: #8fb8a2; --day: #d5dfd6; --day-ink: #1b2c26; --day-accent: #2f6350; --wdth: 100; --wght: 700; }
+[data-mood='mind-bending'] { --night: #1a1f33; --night-ink: #cdd3ea; --night-accent: #98a6e2; --day: #d4d8e8; --day-ink: #1d2340; --day-accent: #3c4a99; --wdth: 150; --wght: 400; }
+[data-mood='dark'] { --night: #201317; --night-ink: #dfcdca; --night-accent: #c98388; --day: #dccfce; --day-ink: #331a1d; --day-accent: #7c2f3a; --wdth: 66; --wght: 600; }
+[data-mood='atmospheric'] { --night: #1b2529; --night-ink: #c9d6d9; --night-accent: #8fb3bd; --day: #d0dadd; --day-ink: #1c2c31; --day-accent: #2f5a67; --wdth: 145; --wght: 250; }
+[data-mood='feel-good'] { --night: #292113; --night-ink: #e6dabd; --night-accent: #d6ae62; --day: #e8dec5; --day-ink: #33280f; --day-accent: #73520e; --wdth: 120; --wght: 850; }
+[data-mood='emotional'] { --night: #291a21; --night-ink: #e4d0d7; --night-accent: #d198ae; --day: #e6d5da; --day-ink: #3a1c28; --day-accent: #873c57; --wdth: 85; --wght: 350; }
+[data-mood='intense'] { --night: #2a1412; --night-ink: #e9cfc8; --night-accent: #dc8071; --day: #e5d0ca; --day-ink: #3b1511; --day-accent: #93301f; --wdth: 75; --wght: 900; }
+[data-mood='adrenaline'] { --night: #2a1b11; --night-ink: #ecd6c4; --night-accent: #dc965f; --day: #e8d6c6; --day-ink: #3a200d; --day-accent: #834112; --wdth: 140; --wght: 900; }
+[data-mood='high'] { --night: #1c2415; --night-ink: #d9e3c1; --night-accent: #b3a0dc; --day: #dae2c5; --day-ink: #262f12; --day-accent: #573a80; --wdth: 150; --wght: 650; }
+
+/* Motion: see TRANSITIONS.md */
+:root { --quick: 180ms; --move: 380ms; --room: 700ms; --settle: cubic-bezier(0.2, 0.8, 0.2, 1); color-scheme: dark; }
+:root[data-theme='light'] { color-scheme: light; }
+
+body {
+  --ground: var(--night); --ink: var(--night-ink); --accent: var(--night-accent);
+  --soft: color-mix(in srgb, var(--ink) 80%, var(--ground));
+  --faint: color-mix(in srgb, var(--ink) 60%, var(--ground));
+  --wash: color-mix(in srgb, var(--ink) 10%, var(--ground));
+  background: var(--ground);
+  color: var(--ink);
+  transition: --ground var(--room) ease, --ink var(--room) ease, --accent var(--room) ease;
+}
+[data-theme='light'] body { --ground: var(--day); --ink: var(--day-ink); --accent: var(--day-accent); }
+
+/* Fog: a pale light from above, falling off into shadow. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(110% 65% at 60% -15%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 75%),
+    radial-gradient(120% 90% at 50% 30%, transparent 55%, color-mix(in srgb, black var(--shade, 34%), transparent));
+}
+[data-theme='light'] body::before { --shade: 9%; }
+
+@layer base {
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  ::selection { background: var(--accent); color: var(--ground); }
+}
+
+@layer components {
+  .voice { font-family: var(--font-display), sans-serif; font-variation-settings: 'wdth' var(--wdth); font-weight: var(--wght); line-height: 1; text-wrap: balance; }
+  .heading { @apply font-display text-2xl font-bold leading-tight; }
+
+  /* Fills from the left on hover, sinks when pressed. */
+  .btn {
+    @apply inline-flex items-center gap-2 px-5 py-3 font-semibold;
+    box-shadow: inset 0 0 0 2px var(--edge, var(--ink));
+    background: linear-gradient(var(--ink), var(--ink)) no-repeat left / 0% 100%;
+    transition: background-size var(--move) var(--settle), color var(--quick), scale var(--quick) var(--settle);
+  }
+  .btn-on { --edge: var(--accent); background-color: var(--accent); color: var(--ground); }
+
+  /* Text buttons and links: the underline draws itself in. */
+  .act, .link {
+    background: linear-gradient(currentColor, currentColor) no-repeat left calc(100% - 0.35em) / 0% 2px;
+    transition: background-size var(--move) var(--settle), color var(--quick), scale var(--quick) var(--settle);
+  }
+  .act { @apply inline-flex items-center gap-1.5 py-2 text-sm font-medium; }
+  .link { padding-bottom: 0.4em; background-position: left 100%; background-size: 100% 1px; }
+  .act-on { @apply font-bold text-accent; background-size: 100% 2px; }
+
+  .mood {
+    @apply py-1 text-left text-faint;
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat left 100% / 0% 0.07em;
+    transition: background-size var(--move) var(--settle), color var(--move), scale var(--quick) var(--settle);
+  }
+  .mood[aria-pressed='true'] { color: var(--ink); background-size: 100% 0.07em; }
+
+  @media (hover: hover) {
+    .btn:hover { background-size: 100% 100%; color: var(--ground); --edge: var(--ink); }
+    .act:hover, .link:hover { background-size: 100% 2px; }
+    .mood:hover { color: var(--ink); background-size: 100% 0.07em; }
+    .field:hover { background-color: color-mix(in srgb, var(--ink) 16%, var(--ground)); }
+    .frame:hover img { scale: 1.04; }
+    .turn:hover:not(:disabled) { color: var(--accent); }
+    .turn.left-0:hover:not(:disabled) svg { translate: -6px; }
+    .turn.right-0:hover:not(:disabled) svg { translate: 6px; }
+  }
+  .btn:active, .act:active, .mood:active { scale: 0.96; }
+
+  .field { @apply border-0 bg-wash px-4 py-3 text-ink placeholder:text-soft; transition: background-color var(--quick); }
+  .choice-set { color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+
+  /* The panel under a drop-down. On a phone it spans the row it belongs to. */
+  .choice { @apply absolute inset-x-0 z-30 mt-2 sm:right-auto; background: color-mix(in srgb, var(--ink) 14%, var(--ground)); box-shadow: 0 1.5rem 3rem -1rem color-mix(in srgb, black 55%, transparent); }
+  .choice-find { @apply w-full border-0 bg-transparent px-5 py-4 text-lg text-ink outline-none placeholder:text-soft; box-shadow: inset 0 -2px 0 var(--faint); }
+  .choice-find:focus { box-shadow: inset 0 -2px 0 var(--accent); }
+  .choice-item { @apply flex cursor-pointer break-inside-avoid items-baseline gap-3 px-3 py-2.5 font-semibold; }
+  .choice-item[data-active] { background: var(--ink); color: var(--ground); }
+  .choice-item[aria-selected='true']:not([data-active]) { color: var(--accent); }
+  .choice-item[aria-disabled] { @apply cursor-default font-normal opacity-50; }
+  .choice-aside { @apply whitespace-nowrap text-sm font-normal; opacity: 0.8; }
+
+  .check { @apply grid h-5 w-5 shrink-0 cursor-pointer appearance-none place-content-center; box-shadow: inset 0 0 0 2px var(--ink); transition: background-color var(--quick), box-shadow var(--quick); }
+  .check::before { content: ''; width: 12px; height: 12px; scale: 0; background: var(--ground); clip-path: polygon(14% 44%, 0 60%, 40% 98%, 100% 18%, 84% 4%, 38% 66%); transition: scale var(--quick) var(--settle); }
+  .check:checked { background: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+  .check:checked::before { scale: 1; }
+
+  .tick path { stroke-dasharray: 20; stroke-dashoffset: 0; transition: stroke-dashoffset var(--move) var(--settle); }
+  @starting-style { .tick path { stroke-dashoffset: 20; } }
+  .star { transition: scale var(--quick) var(--settle), color var(--quick); }
+  .star:active { scale: 1.35; }
+
+  .frame { @apply block overflow-hidden; transition: opacity var(--move); }
+  .frame img { transition: scale var(--room) var(--settle); }
+  .unfold { clip-path: inset(0 -4px -4px -4px); transition: clip-path var(--quick) var(--settle); }
+  @starting-style { .unfold { clip-path: inset(0 -4px 100% -4px); } }
+  .arrive { transition: opacity var(--room) ease; }
+
+  .wall { @apply grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-7; }
+
+  /* Ten seconds: fades in, drifts until the chosen film is centred, the others fade away, then it all does. */
+  .marquee { container-type: inline-size; animation: marquee-fade 10s linear both; }
+  .marquee-view { overflow: hidden; mask-image: linear-gradient(to right, transparent, black 18%, black 82%, transparent); }
+  .marquee-strip { --gap: 1.25rem; --poster: clamp(9rem, 19cqw, 15.5rem); display: flex; width: max-content; gap: var(--gap); animation: marquee-drift 8.4s cubic-bezier(0.25, 0.35, 0.35, 1) both; }
+  .marquee-strip > :not([data-chosen]) { animation: marquee-others 10s linear both; }
+
+  /* Handed over: an ordinary scrolling strip, with room at both ends to centre the first and last. */
+  .marquee[data-manual], .marquee[data-manual] :is(.marquee-strip, .marquee-strip > *) { animation: none; }
+  .marquee[data-manual] .marquee-view { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .marquee[data-manual] .marquee-view[data-settled] { scroll-snap-type: x mandatory; }
+  .marquee[data-manual] .marquee-strip { padding-inline: calc(50cqw - var(--poster) / 2); }
+  .marquee[data-manual] .marquee-strip > * { scroll-snap-align: center; opacity: 0.4; }
+  .marquee[data-manual] .marquee-strip > [data-centre] { opacity: 1; }
+
+  /* The whole edge of the reel turns it. */
+  .turn { @apply absolute inset-y-0 z-10 flex w-14 items-center text-ink md:w-24; transition: color var(--quick), opacity var(--quick); }
+  .turn svg { transition: translate var(--quick) var(--settle); }
+  .turn:disabled { opacity: 0.2; }
+  .turn:active:not(:disabled) svg { scale: 0.9; }
+  .marquee[data-paused='true'], .marquee[data-paused='true'] *,
+  .marquee:has(.marquee-view:hover, .turn:hover, a:focus-visible), .marquee:has(.marquee-view:hover, .turn:hover, a:focus-visible) * { animation-play-state: paused; }
+}
+
+@keyframes marquee-fade { 0%, 100% { opacity: 0; } 6%, 93% { opacity: 1; } }
+/* --after is how many films follow the chosen one in the strip. */
+@keyframes marquee-drift { from { transform: translateX(0); } to { transform: translateX(calc(50cqw + var(--poster) / 2 + var(--after) * (var(--poster) + var(--gap)) - 100%)); } }
+@keyframes marquee-others { 0%, 80% { opacity: 1; } 90%, 100% { opacity: 0.08; } }
+
+::view-transition { pointer-events: none; } /* keep the page clickable while films move */
+::view-transition-group(*) { animation-duration: var(--move); animation-timing-function: var(--settle); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, body { transition: none !important; animation: none !important; }
+}
