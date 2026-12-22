@@ -1,0 +1,52 @@
+#!/bin/bash
+# Opens MovieBox in the browser, starting it in the background first if needed.
+# Usage: movietime [stop|status]
+# It quits by itself, database included, half an hour after the last MovieBox tab is closed.
+set -euo pipefail
+SELF="$(readlink -f "$0")"
+cd "$(dirname "$SELF")"
+PORT="${MOVIEBOX_PORT:-3000}"
+URL="http://localhost:$PORT"
+LOG="$HOME/Library/Logs/MovieBox.log"
+
+running() { curl -s -m 2 "http://127.0.0.1:$PORT/api/health" 2>/dev/null | grep -q '"app":"MovieBox"'; }
+listener() { lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; }
+
+case "${1:-open}" in
+  open)
+    if ! running; then
+      if [ -n "$(listener)" ]; then
+        echo "Another program is using port $PORT. Close it, or run: MOVIEBOX_PORT=3100 movietime" >&2
+        exit 1
+      fi
+      ./build.sh
+      echo "Starting MovieBox..."
+      nohup "$SELF" serve >"$LOG" 2>&1 </dev/null &
+      for _ in $(seq 150); do
+        running && break
+        kill -0 $! 2>/dev/null || break
+        sleep 0.1
+      done
+      if ! running; then
+        echo "MovieBox did not start. The end of $LOG says:" >&2
+        tail -n 15 "$LOG" >&2
+        exit 1
+      fi
+    fi
+    echo "MovieBox: $URL"
+    [ -n "${MOVIEBOX_NO_OPEN:-}" ] || open "$URL" ;;
+  serve) # used by "open", in the background
+    trap '' HUP
+    ours=
+    ./backend/scripts/db.sh status >/dev/null 2>&1 || ours=1
+    ./backend/scripts/db.sh start
+    cd backend
+    QUIT_AFTER_MINUTES="${MOVIEBOX_QUIT_AFTER:-30}" .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" --no-access-log || true
+    # Leave the database alone if something else started it or is using it.
+    [ -z "$ours" ] || ./scripts/db.sh stop-if-unused ;;
+  stop)
+    if running; then kill $(listener); echo "MovieBox stopped."; else echo "MovieBox is not running."; fi ;;
+  status)
+    if running; then echo "MovieBox is running: $URL"; else echo "MovieBox is not running."; fi ;;
+  *) echo "Usage: movietime [stop|status]" >&2; exit 1 ;;
+esac
