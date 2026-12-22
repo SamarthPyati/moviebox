@@ -36,10 +36,10 @@ running on port 5433; stop it with `backend/scripts/db.sh stop`.
 ### Open it from any terminal
 
 ```bash
-ln -s "$PWD/movietime" ~/.local/bin/movietime   # once, from the project folder; any folder on your PATH works
-movietime          # starts MovieBox in the background if needed, and opens it in your browser
-movietime stop
-movietime status
+ln -s "$PWD/moviebox" ~/.local/bin/moviebox   # once, from the project folder; any folder on your PATH works
+moviebox          # starts MovieBox in the background if needed, and opens it in your browser
+moviebox stop
+moviebox status
 ```
 
 It quits by itself, database included, half an hour after the last MovieBox tab is closed. Set

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Opens MovieBox in the browser, starting it in the background first if needed.
-# Usage: movietime [stop|status]
+# Usage: moviebox [stop|status]
 # It quits by itself, database included, half an hour after the last MovieBox tab is closed.
 set -euo pipefail
 SELF="$(readlink -f "$0")"
@@ -16,7 +16,7 @@ case "${1:-open}" in
   open)
     if ! running; then
       if [ -n "$(listener)" ]; then
-        echo "Another program is using port $PORT. Close it, or run: MOVIEBOX_PORT=3100 movietime" >&2
+        echo "Another program is using port $PORT. Close it, or run: MOVIEBOX_PORT=3100 moviebox" >&2
         exit 1
       fi
       ./build.sh
@@ -48,5 +48,5 @@ case "${1:-open}" in
     if running; then kill $(listener); echo "MovieBox stopped."; else echo "MovieBox is not running."; fi ;;
   status)
     if running; then echo "MovieBox is running: $URL"; else echo "MovieBox is not running."; fi ;;
-  *) echo "Usage: movietime [stop|status]" >&2; exit 1 ;;
+  *) echo "Usage: moviebox [stop|status]" >&2; exit 1 ;;
 esac

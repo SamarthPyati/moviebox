@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://moviebox@127.0.0.1:5433/moviebox"
     frontend_origin: str = "http://localhost:3000"
     watch_region: str = "IN"
-    quit_after_minutes: float = 0  # quit once unused for this long; 0 for never. Set by the movietime command.
+    quit_after_minutes: float = 0  # quit once unused for this long; 0 for never. Set by the moviebox command.
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
 

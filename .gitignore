@@ -22,3 +22,8 @@ next-env.d.ts
 *.tsbuildinfo
 
 .DS_Store
+
+# Local tracker files
+PERFORMANCE.md
+HOSTING.md
+LEARNINGS.md

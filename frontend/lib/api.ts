@@ -30,7 +30,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     r = await fetch(API + path, { ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new Error('MovieBox is not running. Type movietime in your terminal, then try again.');
+    throw new Error('MovieBox is not running. Type moviebox in your terminal, then try again.');
   }
   if (!r.ok) {
     const detail = (await r.json().catch(() => null))?.detail;
