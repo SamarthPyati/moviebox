@@ -96,6 +96,8 @@ The list is then chosen one title at a time (`_choose`), marking down:
 - later films in a series you have not started, unless they are far better than the first;
 - titles that all rest on the same favourite, so that each one you liked gets a fair share.
 
+Genre, industry, lowest IMDb rating and "hidden gems" are strict filters, applied before the list is chosen.
+
 "Show more" continues from what is listed, and takes into account anything you reacted to since.
 
 New titles arrive with their audience data. To fill it in where it is missing, run
