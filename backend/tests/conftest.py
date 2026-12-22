@@ -1,7 +1,7 @@
 import os
 
 # Must be set before app modules are imported: tests never touch the real database or TMDB.
-os.environ["DATABASE_URL"] = "postgresql+psycopg://cinemood@127.0.0.1:5433/cinemood_test"
+os.environ["DATABASE_URL"] = "postgresql+psycopg://moviebox@127.0.0.1:5433/moviebox_test"
 os.environ["TMDB_API_KEY"] = ""
 os.environ["WATCH_REGION"] = "IN"
 
@@ -20,7 +20,7 @@ embeddings.IN_PROCESS = True
 
 @pytest.fixture
 def session():
-    assert engine.url.database == "cinemood_test"
+    assert engine.url.database == "moviebox_test"
     init_db()
     Base.metadata.drop_all(engine)
     init_db()
