@@ -1,0 +1,24 @@
+# Secrets and local settings (see the .env.example files)
+.env
+.env.local
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Database, downloaded model and ratings, backups
+.pgdata/
+.models/
+.imdb/
+.backups/
+
+# Node and built pages
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+.DS_Store
