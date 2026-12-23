@@ -1,5 +1,6 @@
-"""Backups and new releases."""
+"""Backups, new releases and streaming availability."""
 import json
+import threading
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -9,7 +10,7 @@ from sqlalchemy import delete, select
 from app import backup, imdb, updates
 from app.ingest import run, run_new
 from app.models import LibraryEntry, Movie, Preferences
-from app.service import save_movies
+from app.service import save_movies, service_name
 from app.tmdb import TMDBClient, to_fields
 from test_tmdb import KEY, details, fake, handler, series  # noqa: F401
 
@@ -53,7 +54,7 @@ def test_restore_into_a_new_catalogue(session, fake):
         rate(session, m.id, 5 if m.kind == "film" else 2)
     moon = session.scalar(select(Movie).where(Movie.title == "Moon"))  # built in, without a TMDB id
     rate(session, moon.id, 4)
-    session.add(Preferences(user_id=1, tastes=["Crime / mystery"], region="US"))
+    session.add(Preferences(user_id=1, tastes=["Crime / mystery"], region="US", services=["Netflix"]))
     session.commit()
     data = json.loads(backup.save(session).read_text())
     before = backup.snapshot(session)
@@ -91,8 +92,8 @@ def test_new_releases_top_up_a_full_catalogue(session, fake):
 def test_updates_run_weekly_and_are_retried_after_a_failure(session, fake, monkeypatch):
     ran = []
     monkeypatch.setattr(updates, "run_new", lambda *a: ran.append(1) or 0)
-    updates.run_once(fake)
-    updates.run_once(fake)
+    updates.run_once(fake, threading.Event())
+    updates.run_once(fake, threading.Event())
     assert len(ran) == 1
     imdb.write_state(new_titles_at=(datetime.now(UTC) - timedelta(days=8)).isoformat())
 
@@ -101,5 +102,50 @@ def test_updates_run_weekly_and_are_retried_after_a_failure(session, fake, monke
 
     monkeypatch.setattr(updates, "run_new", fail)
     with pytest.raises(RuntimeError):
-        updates.run_once(fake)
+        updates.run_once(fake, threading.Event())
     assert updates.new_titles_due()
+
+
+def test_only_old_availability_is_refreshed(session, fake):
+    old, recent = save_movies(session, [to_fields(details(1)), to_fields(details(2))])
+    old.providers, old.providers_at = {}, datetime.now(UTC) - timedelta(days=8)
+    recent.providers = {}
+    session.commit()
+    assert updates.refresh_offers(fake, session, threading.Event()) == 1
+    session.refresh(old), session.refresh(recent)
+    assert old.providers["IN"]["flatrate"][0]["provider_name"] == "Stream" and recent.providers == {}
+    assert updates.refresh_offers(fake, session, threading.Event()) == 0
+
+
+def test_service_names():
+    assert {service_name(n) for n in ("Amazon Prime Video", "Amazon Prime Video with Ads", "Amazon Prime Video Free with Ads")} == {"Amazon Prime Video"}
+    assert service_name("Netflix Standard with Ads") == "Netflix"
+    assert service_name("MUBI Amazon Channel") == "MUBI Amazon Channel"  # a separate subscription
+
+
+def test_streaming_filter(client, session):
+    offer = lambda kind, name: {kind: [{"provider_name": name, "logo_path": None}]}
+    films = [to_fields(details(i)) for i in range(1, 5)]
+    films[0]["providers"] = {"IN": offer("flatrate", "Netflix")}
+    films[1]["providers"] = {"IN": offer("ads", "Prime with Ads"), "US": offer("flatrate", "Netflix")}
+    films[2]["providers"] = {"IN": offer("rent", "Netflix")}  # costs extra, so does not count
+    films[3]["providers"] = {}
+    ids = [m.id for m in save_movies(session, films)]
+    shown = lambda **p: {m["id"] for m in client.get("/recommendations", params={"mine": True, "limit": 60, **p}).json()["results"]}
+    services = lambda: {s["id"]: s["count"] for s in client.get("/options").json()["services"]}
+
+    assert services() == {"Netflix": 1, "Prime": 1}
+    assert shown() == set()
+    client.put("/preferences", json={"services": ["Netflix"]})
+    assert shown() == shown(seed=1) == {ids[0]}
+    assert [g["count"] for g in client.get("/options", params={"mine": True}).json()["genres"] if g["id"] == "Sci-Fi"] == [1]
+    client.put("/preferences", json={"services": ["Netflix", "Prime"]})
+    assert shown() == {ids[0], ids[1]}
+    client.put("/preferences", json={"region": "US"})
+    assert shown() == {ids[1]} and services() == {"Netflix": 1, "Prime": 0}
+
+    session.get(Movie, ids[3]).providers = {"US": offer("free", "Prime")}  # as a refresh would
+    session.get(Movie, ids[3]).providers_at = datetime.now(UTC)
+    session.commit()
+    assert shown() == {ids[1], ids[3]}
+    assert client.put("/preferences", json={"services": [""]}).status_code == 422

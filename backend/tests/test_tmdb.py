@@ -43,7 +43,7 @@ def handler(request):
     if path.endswith("/discover/tv"):
         page = int(request.url.params["page"])
         return httpx.Response(200, json={"results": [{"id": page * 100 + i} for i in range(20)]})
-    if "/tv/" in path and not path.endswith("/external_ids"):
+    if "/tv/" in path and not path.endswith(("/external_ids", "/providers")):
         return httpx.Response(200, json=series(int(path.rsplit("/", 1)[1])))
     if path.endswith("/search/movie"):
         return httpx.Response(200, json={"results": [{"id": 17431, "title": "Moon", "release_date": "2009-06-12", "vote_count": 99}] if request.url.params["query"] == "Moon" else []})
@@ -52,6 +52,8 @@ def handler(request):
         return httpx.Response(200, json={"results": [{"id": page * 100 + i} for i in range(20)]})
     if path.endswith("/external_ids"):
         return httpx.Response(200, json={"imdb_id": "tt" + path.split("/")[-2]})
+    if path.endswith("/watch/providers"):
+        return httpx.Response(200, json={"id": 1, **details(1)["watch/providers"]})
     tmdb_id = int(path.rsplit("/", 1)[1])
     return httpx.Response(200, json=details(tmdb_id, "Moon" if tmdb_id == 17431 else f"Film {tmdb_id}"))
 

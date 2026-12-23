@@ -53,10 +53,10 @@ def test_library_rejects_bad_input(client):
 
 
 def test_preferences_persist(client):
-    assert client.get("/preferences").json() == {"tastes": [], "region": "IN"}
+    assert client.get("/preferences").json() == {"tastes": [], "region": "IN", "services": []}
     client.put("/preferences", json={"tastes": ["Comedy / feel-good"]})
     client.put("/preferences", json={"region": "US"})
-    assert client.get("/preferences").json() == {"tastes": ["Comedy / feel-good"], "region": "US"}
+    assert client.get("/preferences").json() == {"tastes": ["Comedy / feel-good"], "region": "US", "services": []}
     assert client.put("/preferences", json={"tastes": ["x"]}).status_code == 422
 
 

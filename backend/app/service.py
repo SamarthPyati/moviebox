@@ -1,4 +1,5 @@
 """Loads the catalogue into the recommender's index and stores films."""
+import re
 import threading
 from collections import Counter
 from collections.abc import Iterable
@@ -76,6 +77,27 @@ def _load(session: Session) -> dict[str | None, Index]:
     return {None: part(0, len(rows)), "film": part(0, films), "series": part(films, len(rows))}
 
 
+_offers: tuple[tuple, dict[int, frozenset[str]]] | None = None
+
+
+def service_name(provider: str) -> str:
+    """One name for a service's plans with and without adverts, which show the same titles."""
+    return re.sub(r"( Free| Standard| Basic)? with Ads$", "", provider.strip())
+
+
+def streaming(session: Session, region: str) -> dict[int, frozenset[str]]:
+    """The services that show each title at no extra cost, for titles on any. Kept until availability is refreshed."""
+    global _offers
+    version = (region, *session.execute(select(func.count(Movie.id), func.max(func.coalesce(Movie.providers_at, Movie.fetched_at)))).one())
+    with _lock:
+        if _offers is None or _offers[0] != version:
+            here = Movie.providers[region]
+            rows = session.execute(select(Movie.id, here["flatrate"], here["free"], here["ads"]).where(Movie.providers.has_key(region)))
+            found = {i: frozenset(service_name(p["provider_name"]) for offers in kinds for p in offers or ()) for i, *kinds in rows}
+            _offers = (version, {i: names for i, names in found.items() if names})
+        return _offers[1]
+
+
 @lru_cache(maxsize=1)
 def facet_vectors() -> dict[str, np.ndarray]:
     facets = {**MOODS, **TASTES}
@@ -113,11 +135,11 @@ def shared_themes(session: Session, pairs: list[tuple[int, int]]) -> dict[int, l
 
 
 def choices(index: Index, genre: str | None, languages: Iterable[str] | None, hidden_gems: bool,
-            min_rating: float) -> tuple[Counter, Counter, Counter]:
+            min_rating: float, only: set[int] | None = None) -> tuple[Counter, Counter, Counter]:
     """How many titles each genre, language and IMDb rating would give, with the other filters as they are."""
     genres, spoken, ratings = Counter(), Counter(), Counter()
-    for g, language, gem, rating in zip(index.genres, index.languages.tolist(), index.hidden_gem.tolist(), index.ratings.tolist()):
-        if hidden_gems and not gem:
+    for i, g, language, gem, rating in zip(index.ids.tolist(), index.genres, index.languages.tolist(), index.hidden_gem.tolist(), index.ratings.tolist()):
+        if hidden_gems and not gem or only is not None and i not in only:
             continue
         in_language, in_genre, rated = not languages or language in languages, not genre or genre in g, rating >= min_rating
         if in_language and rated:

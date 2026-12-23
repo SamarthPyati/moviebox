@@ -176,10 +176,11 @@ def recommend(index: Index, facet_vectors: dict[str, np.ndarray], *, mood: str =
               tastes: list[str] = (), genre: str | None = None, hidden_gems: bool = False,
               languages: frozenset[str] | None = None, min_rating: float = 0,
               signals: dict[int, float] | None = None, library: Index | None = None, exclude: set[int] = frozenset(),
-              watched: set[int] = frozenset(), shown: list[int] = (), limit: int = 24, seed: int | None = None) -> list[Pick]:
+              watched: set[int] = frozenset(), shown: list[int] = (), only: set[int] | None = None,
+              limit: int = 24, seed: int | None = None) -> list[Pick]:
     """Rank the titles in index. Reactions in signals are looked up in library, which may hold more
     than index does: that is how films someone loved shape their series picks, and the other way round.
-    shown is what the page lists already, so that asking for more continues from there."""
+    shown is what the page lists already, so that asking for more continues from there. only, if given, is a strict filter."""
     library = library or index
     n = len(index.ids)
     if n == 0:
@@ -214,6 +215,8 @@ def recommend(index: Index, facet_vectors: dict[str, np.ndarray], *, mood: str =
         allowed &= index.hidden_gem
     if min_rating:
         allowed &= index.ratings >= min_rating
+    if only is not None:
+        allowed &= np.isin(index.ids, list(only))
     order = np.argsort(-total, kind="stable")
     ranked = order[allowed[order]].tolist()
     wild: set[int] = set()

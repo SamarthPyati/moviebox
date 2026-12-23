@@ -87,6 +87,12 @@ cd backend && .venv/bin/python -m app.ingest --new
 Re-running is safe: imported films are skipped, and your ratings are kept. Restart the app after
 changing `.env`.
 
+## Streaming services
+
+Choose the ones you have under "Your streaming services" on the Discover page, then tick "On my services" to see only
+what they show at no extra cost. Availability is for the country chosen on any film's page, and is checked again
+weekly while the app is running.
+
 ## Backups
 
 Your ratings, lists and preferences are saved to `backend/.backups/` whenever the app starts or stops, if anything
@@ -131,7 +137,7 @@ The list is then chosen one title at a time (`_choose`), marking down:
 - later films in a series you have not started, unless they are far better than the first;
 - titles that all rest on the same favourite, so that each one you liked gets a fair share.
 
-Genre, industry, lowest IMDb rating and "hidden gems" are strict filters, applied before the list is chosen.
+Genre, industry, lowest IMDb rating, "hidden gems" and "on my services" are strict filters, applied before the list is chosen.
 
 "Show more" continues from what is listed, and takes into account anything you reacted to since.
 

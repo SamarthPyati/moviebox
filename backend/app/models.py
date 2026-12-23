@@ -54,6 +54,7 @@ class Movie(Base):
     collection_id: Mapped[int | None]  # films in the same series, such as a trilogy, share one
     related: Mapped[list[int] | None] = mapped_column(ARRAY(Integer), **DETAIL)  # tmdb_ids enjoyed by the same audience; null until fetched
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    providers_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # providers may be newer than the rest
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), deferred=True)
     embedded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -82,3 +83,4 @@ class Preferences(Base):
     user_id: Mapped[int] = mapped_column(primary_key=True)
     tastes: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     region: Mapped[str]
+    services: Mapped[list[str]] = mapped_column(ARRAY(String), default=list, server_default="{}")  # streaming services the user has

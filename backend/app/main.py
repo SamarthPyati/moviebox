@@ -3,6 +3,7 @@ import os
 import signal
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -22,7 +23,7 @@ from . import backup, imdb, updates
 from .db import SessionLocal, get_session, init_db
 from .models import LOCAL_USER, LibraryEntry, Movie, Preferences
 from .recommender import closest_titles, recommend
-from .service import choices, facet_vectors, get_indexes, library_signals, save_movies, seed, shared_themes
+from .service import choices, facet_vectors, get_indexes, library_signals, save_movies, seed, shared_themes, streaming
 from .taxonomy import INDUSTRIES, MOODS, TASTES
 from .tmdb import TMDBClient, TMDBError, get_client, to_fields, year_of
 
@@ -30,6 +31,7 @@ Kind = Literal["film", "series"]
 log = logging.getLogger("uvicorn.error")
 RATING_STEPS = (6, 7, 7.5, 8, 8.5, 9)  # the lowest IMDb ratings offered
 MinRating = Annotated[float, Query(ge=0, le=10, description="Lowest IMDb rating. Leaves out titles without one.")]
+SERVICES_SHOWN = 24
 REFRESH_AFTER = timedelta(days=3)  # streaming availability changes often
 
 
@@ -103,6 +105,7 @@ class LibraryUpdate(BaseModel):
 class PreferencesUpdate(BaseModel):
     tastes: list[str] | None = None
     region: str | None = Field(default=None, pattern="^[A-Z]{2}$")
+    services: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=100)
 
     @field_validator("tastes")
     @classmethod
@@ -132,7 +135,22 @@ def entries_for(session: Session, ids: list[int]) -> dict[int, LibraryEntry]:
 
 
 def get_preferences(session: Session) -> Preferences:
-    return session.get(Preferences, LOCAL_USER) or Preferences(user_id=LOCAL_USER, tastes=[], region=settings.watch_region)
+    return session.get(Preferences, LOCAL_USER) or Preferences(user_id=LOCAL_USER, tastes=[], region=settings.watch_region, services=[])
+
+
+def on_my_services(session: Session) -> set[int]:
+    preferences = get_preferences(session)
+    mine = set(preferences.services)
+    return {i for i, names in streaming(session, preferences.region).items() if names & mine}
+
+
+def offered_services(session: Session, index) -> list[dict[str, Any]]:
+    """The services with the most titles here, and any the user has chosen, so that those can always be unticked."""
+    preferences = get_preferences(session)
+    counts = Counter(name for i, names in streaming(session, preferences.region).items() if i in index.row for name in names)
+    names = [name for name, _ in counts.most_common(SERVICES_SHOWN)]
+    names += [name for name in preferences.services if name not in names]
+    return [{"id": name, "label": name, "count": counts[name]} for name in names]
 
 
 def get_movie(session: Session, movie_id: int) -> Movie:
@@ -149,25 +167,28 @@ def health(session: DB):
 
 @api.get("/options")
 def options(session: DB, kind: Kind = "film", genre: str | None = None, industry: str | None = None, gems: bool = False,
-            rating: MinRating = 0):
+            rating: MinRating = 0, mine: bool = False):
     """What can be chosen, with how many titles each choice would leave given the other filters."""
     if industry and industry not in INDUSTRIES:
         raise HTTPException(422, "Unknown industry")
     index = get_indexes(session)[kind]
-    genres, languages, ratings = choices(index, genre, INDUSTRIES[industry][1] if industry else None, gems, rating)
+    genres, languages, ratings = choices(index, genre, INDUSTRIES[industry][1] if industry else None, gems, rating,
+                                         on_my_services(session) if mine else None)
     present = set(index.languages.tolist())
     return {"moods": [{"id": k, "label": f.label} for k, f in MOODS.items()], "tastes": list(TASTES),
             "genres": [{"id": g, "label": g, "count": genres[g]} for g in sorted(frozenset().union(*index.genres))],
             "industries": [{"id": k, "label": label, "count": sum(languages[x] for x in langs)}
                            for k, (label, langs) in INDUSTRIES.items() if langs & present],
             "ratings": [{"id": f"{step:g}", "label": f"{step:g} and up", "count": sum(n for r, n in ratings.items() if r >= step)}
-                        for step in RATING_STEPS]}
+                        for step in RATING_STEPS],
+            "services": offered_services(session, index)}
 
 
 @api.get("/recommendations")
 def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: str | None = None,
                     industry: str | None = None, rating: MinRating = 0,
                     discovery: Literal["balanced", "hidden-gems"] = "balanced",
+                    mine: Annotated[bool, Query(description="Only titles on the streaming services in your preferences")] = False,
                     limit: int = Query(24, ge=1, le=60),
                     shown: Annotated[str, Query(pattern=r"^(\d{1,9}(,\d{1,9})*)?$", max_length=30000, description="Ids already listed, to get the ones after")] = "",
                     seed: Annotated[int | None, Query(ge=0, lt=2**32, description="Set for a random draw instead of the top matches")] = None):
@@ -181,7 +202,8 @@ def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: 
         indexes[kind], facet_vectors(), library=indexes[None], mood=mood, tastes=get_preferences(session).tastes, genre=genre,
         hidden_gems=discovery == "hidden-gems", languages=INDUSTRIES[industry][1] if industry else None, min_rating=rating, signals=library_signals(entries),
         exclude={e.movie_id for e in entries if e.watched or e.skipped or e.watchlist},
-        watched={e.movie_id for e in entries if e.watched}, shown=[int(i) for i in shown.split(",") if i], limit=limit, seed=seed,
+        watched={e.movie_id for e in entries if e.watched}, shown=[int(i) for i in shown.split(",") if i],
+        only=on_my_services(session) if mine else None, limit=limit, seed=seed,
     )
     movies = {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_([p.movie_id for p in picks])))}
     themes = shared_themes(session, [(p.movie_id, p.favourite) for p in picks if p.favourite is not None])
@@ -341,7 +363,7 @@ def update_ratings(body: RatingsUpdate):
 @api.get("/preferences")
 def read_preferences(session: DB):
     p = get_preferences(session)
-    return {"tastes": p.tastes, "region": p.region}
+    return {"tastes": p.tastes, "region": p.region, "services": p.services}
 
 
 @api.put("/preferences")
@@ -350,7 +372,7 @@ def update_preferences(body: PreferencesUpdate, session: DB):
     for key, value in body.model_dump(exclude_none=True).items():
         setattr(p, key, value)
     session.commit()
-    return {"tastes": p.tastes, "region": p.region}
+    return {"tastes": p.tastes, "region": p.region, "services": p.services}
 
 
 app.include_router(api)

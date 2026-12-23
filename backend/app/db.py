@@ -19,9 +19,10 @@ def init_db() -> None:
         for column in (
             "imdb_id varchar", "imdb_rating double precision", "imdb_votes integer",
             "kind varchar not null default 'film'", "end_year integer", "seasons integer",
-            "collection_id integer", "related integer[]",
+            "collection_id integer", "related integer[]", "providers_at timestamptz",
         ):
             conn.execute(text(f"alter table movies add column if not exists {column}"))
+        conn.execute(text("alter table preferences add column if not exists services varchar[] not null default '{}'"))
         conn.execute(text("create unique index if not exists movies_kind_tmdb_key on movies (kind, tmdb_id)"))
         conn.execute(text("alter table movies drop constraint if exists movies_tmdb_id_key"))
 

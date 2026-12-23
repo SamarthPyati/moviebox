@@ -28,7 +28,7 @@ log = logging.getLogger("uvicorn.error")
 DIR = BACKEND_DIR / ".backups"
 KEEP = 10
 REACTION = ("watchlist", "watched", "skipped", "rating")
-PREFERENCES = ("tastes", "region")
+PREFERENCES = ("tastes", "region", "services")
 
 
 def files() -> list[Path]:

@@ -66,6 +66,9 @@ class TMDBClient:
     def audience(self, tmdb_id: int, kind: str = "film") -> dict:
         return audience_fields(self._get(f"/{PATHS[kind]}/{tmdb_id}", append_to_response="recommendations"))
 
+    def providers(self, tmdb_id: int, kind: str = "film") -> dict:
+        return slim_providers(self._get(f"/{PATHS[kind]}/{tmdb_id}/watch/providers").get("results", {}))
+
     def imdb_id(self, tmdb_id: int, kind: str = "film") -> str | None:
         return self._get(f"/{PATHS[kind]}/{tmdb_id}/external_ids").get("imdb_id") or None
 
@@ -109,6 +112,7 @@ def audience_fields(d: dict) -> dict[str, Any]:
 
 def to_fields(d: dict, kind: str = "film") -> dict[str, Any]:
     """Map a TMDB details response onto Movie columns."""
+    now = datetime.now(UTC)
     series = kind == "series"
     genres = list(dict.fromkeys(name for g in d.get("genres", []) for name in GENRE_ALIASES.get(g["name"], [g["name"]])))
     keywords = [k["name"] for k in d.get("keywords", {}).get("results" if series else "keywords", [])]
@@ -146,5 +150,6 @@ def to_fields(d: dict, kind: str = "film") -> dict[str, Any]:
         "cast": [{"name": c["name"], "character": c.get("character") or "", "photo": c.get("profile_path")} for c in credits.get("cast", [])[:12]],
         "providers": slim_providers(d.get("watch/providers", {}).get("results", {})),
         **audience_fields(d),
-        "fetched_at": datetime.now(UTC),
+        "fetched_at": now,
+        "providers_at": now,
     }

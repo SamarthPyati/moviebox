@@ -10,7 +10,7 @@ import { address, extend, recall, remember } from '@/lib/shown';
 import { withTransition } from '@/lib/transition';
 import { MOOD_IDS, useMood, voice } from '@/lib/mood';
 
-type Filters = { mood: string; genre: string; industry: string; rating: string; gems: boolean; seed: number | null };
+type Filters = { mood: string; genre: string; industry: string; rating: string; gems: boolean; mine: boolean; seed: number | null };
 // Shown at once when coming back, so that the page has its full height before the browser restores the scroll position.
 let lastOptions: Options | null = null;
 
@@ -32,7 +32,7 @@ function readFilters(): Filters {
   const q = new URLSearchParams(window.location.search);
   const mood = MOOD_IDS.includes(q.get('mood') ?? '') ? q.get('mood')! : 'any';
   const seed = q.get('seed');
-  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', rating: RATINGS.includes(q.get('rating') ?? '') ? q.get('rating')! : '', gems: q.has('gems'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
+  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', rating: RATINGS.includes(q.get('rating') ?? '') ? q.get('rating')! : '', gems: q.has('gems'), mine: q.has('mine'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
 }
 
 /** What to ask the server for, apart from the kind. */
@@ -43,6 +43,7 @@ function toQuery(f: Filters) {
   if (f.industry) q.industry = f.industry;
   if (f.rating) q.rating = f.rating;
   if (f.gems) q.discovery = 'hidden-gems';
+  if (f.mine) q.mine = 'true';
   if (f.seed !== null) q.seed = String(f.seed);
   return q;
 }
@@ -56,6 +57,8 @@ export default function Discover({ kind }: { kind: Kind }) {
   const [before] = useState(recall); // set when coming back from a film
   const [options, setOptions] = useState(before && lastOptions);
   const [tastes, setTastes] = useState<string[]>([]);
+  const [services, setServices] = useState<string[]>([]);
+  const [choosing, setChoosing] = useState(false); // the list of services is open
   const [filters, setFilters] = useState<Filters | null>(() => before && readFilters());
   const [refresh, setRefresh] = useState(0);
   const [reacted, setReacted] = useState(false);
@@ -74,16 +77,20 @@ export default function Discover({ kind }: { kind: Kind }) {
 
   useEffect(() => {
     setFilters(readFilters());
-    api.preferences().then((p) => setTastes(p.tastes)).catch((e) => setError(message(e)));
+    api.preferences().then((p) => {
+      setTastes(p.tastes);
+      setServices(p.services);
+      if (!p.services.length) setFilters((f) => (f?.mine ? { ...f, mine: false } : f)); // an old address
+    }).catch((e) => setError(message(e)));
   }, [kind]);
 
-  const { genre = '', industry = '', rating = '', gems = false } = filters ?? {};
+  const { genre = '', industry = '', rating = '', gems = false, mine = false } = filters ?? {};
   useEffect(() => { // again on each change, for the number of titles beside every choice
     const abort = new AbortController();
-    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(rating && { rating }), ...(gems && { gems: 'true' }) }, abort.signal)
+    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(rating && { rating }), ...(gems && { gems: 'true' }), ...(mine && { mine: 'true' }) }, abort.signal)
       .then((o) => { lastOptions = o; setOptions(o); }).catch((e) => { if (!abort.signal.aborted) setError(message(e)); });
     return () => abort.abort();
-  }, [kind, genre, industry, rating, gems]);
+  }, [kind, genre, industry, rating, gems, mine, mine && refresh]);
 
   useEffect(() => {
     if (!filters) return;
@@ -140,6 +147,20 @@ export default function Discover({ kind }: { kind: Kind }) {
     }
   }
 
+  async function toggleService(name: string) {
+    const before = services;
+    const next = services.includes(name) ? services.filter((x) => x !== name) : [...services, name];
+    setServices(next);
+    try {
+      await api.updatePreferences({ services: next });
+      if (mine && next.length) setRefresh((n) => n + 1);
+      else if (mine) set({ mine: false });
+    } catch (e) {
+      setServices(before);
+      setError(message(e));
+    }
+  }
+
   const lead = movies?.find((m) => m.backdrop_path);
   const rest = movies?.filter((m) => m !== lead) ?? [];
   return (
@@ -163,6 +184,9 @@ export default function Discover({ kind }: { kind: Kind }) {
           <label className="flex cursor-pointer items-center gap-3 px-2 py-3 font-semibold">
             <input type="checkbox" checked={filters?.gems ?? false} onChange={(e) => set({ gems: e.target.checked })} className="check" />Hidden gems only
           </label>
+          <label className="flex cursor-pointer items-center gap-3 px-2 py-3 font-semibold">
+            <input type="checkbox" checked={mine} onChange={(e) => (services.length ? set({ mine: e.target.checked }) : setChoosing(true))} className="check" />On my services
+          </label>
           {reacted && <button onClick={() => setRefresh((n) => n + 1)} className="btn">Update picks</button>}
         </div>
         <details className="mt-5">
@@ -171,6 +195,19 @@ export default function Discover({ kind }: { kind: Kind }) {
             {options?.tastes.map((t) => (
               <label key={t} className="flex cursor-pointer items-center gap-3 py-2">
                 <input type="checkbox" checked={tastes.includes(t)} onChange={() => toggleTaste(t)} className="check" />{t}
+              </label>
+            ))}
+          </div>
+        </details>
+        <details className="mt-3" open={choosing} onToggle={(e) => setChoosing(e.currentTarget.open)}>
+          <summary className="inline-block cursor-pointer py-1 font-semibold underline underline-offset-4">Your streaming services{services.length > 0 && ` (${services.length})`}</summary>
+          {!services.length && <p className="mt-3 text-soft">Choose the ones you have, then tick &ldquo;On my services&rdquo;.</p>}
+          {options && !options.services.length && <p className="mt-3 text-soft">Nothing is listed for your country yet.</p>}
+          <div className="mt-4 grid max-w-5xl gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+            {options?.services.map((s) => (
+              <label key={s.id} className="flex cursor-pointer items-center gap-3 py-2">
+                <input type="checkbox" checked={services.includes(s.id)} onChange={() => toggleService(s.id)} className="check" />{s.label}
+                <span className="text-sm tabular-nums text-soft">{s.count.toLocaleString('en')}</span>
               </label>
             ))}
           </div>
