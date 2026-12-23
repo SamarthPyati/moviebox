@@ -119,3 +119,20 @@ def test_quits_only_once_unused(client, monkeypatch):
     last = time.monotonic()
     watcher.join(3)
     assert len(quits) == 1 and quits[0] - last > 0.3
+
+
+def test_search_forgives_punctuation_accents_and_typos(client, session):
+    films = list(session.scalars(select(Movie).order_by(Movie.id).limit(3)))
+    for film, title in zip(films, ("Spider-Man: Homecoming", "Amélie", "Interstellar")):
+        film.title = title
+    session.commit()
+
+    def found(q):
+        d = client.get("/search", params={"q": q}).json()
+        return [m["title"] for m in d["results"]], d["guess"]
+
+    assert found("spiderman") == found("Spider Man") == (["Spider-Man: Homecoming"], False)
+    assert found("amelie") == (["Amélie"], False)
+    assert found("intersteler") == (["Interstellar"], True)
+    assert found("zzzzqqqq") == ([], True)
+    assert found("xqz") == ([], False)

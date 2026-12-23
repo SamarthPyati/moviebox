@@ -12,7 +12,8 @@ SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 def init_db() -> None:
     with engine.begin() as conn:
-        conn.execute(text("create extension if not exists vector"))
+        for extension in ("vector", "pg_trgm", "unaccent"):  # the last two are for forgiving search, and come with Postgres
+            conn.execute(text(f"create extension if not exists {extension}"))
     Base.metadata.create_all(engine)
     # create_all does not add columns to a table that already exists.
     with engine.begin() as conn:

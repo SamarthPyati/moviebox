@@ -18,6 +18,8 @@ from .models import EMBEDDING_DIM, LibraryEntry, Movie
 from .recommender import RATING_SIGNAL, SKIP_SIGNAL, WATCHED_SIGNAL, WATCHLIST_SIGNAL, Index
 from .taxonomy import MOODS, TASTES
 
+ALIKE_ENOUGH = 0.45  # 0..1, how close a misspelled title must be
+
 _lock = threading.Lock()
 _cached: tuple[tuple, dict[str | None, Index]] | None = None
 
@@ -149,6 +151,27 @@ def choices(index: Index, genre: str | None, languages: Iterable[str] | None, hi
         if in_genre and in_language:
             ratings[rating] += 1
     return genres, spoken, ratings
+
+
+def _plain(text):
+    """Letters and digits only, without accents, so that Spiderman finds Spider-Man and Amelie finds Amélie."""
+    return func.regexp_replace(func.lower(func.unaccent(text)), "[^[:alnum:]]", "", "g")
+
+
+def find_titles(session: Session, q: str, limit: int = 12) -> tuple[list[Movie], bool]:
+    """Titles containing q, or if there are none, the most similar ones. The second value is True for those guesses."""
+    plain = session.scalar(select(_plain(q)))
+    match = Movie.title.icontains(q, autoescape=True)
+    if plain:
+        match = match | _plain(Movie.title).contains(plain, autoescape=True)
+    exact = list(session.scalars(select(Movie).where(match).order_by(
+        func.lower(Movie.title) != q.lower(), _plain(Movie.title) != plain, Movie.vote_count.desc()).limit(limit)))
+    if exact or len(plain) < 4:  # too short to tell a typo from another word
+        return exact, False
+    # The whole title counts too, so that a short query is not matched to one word of a long title.
+    title, typed = func.lower(func.unaccent(Movie.title)), func.lower(func.unaccent(q))
+    likeness = func.greatest(func.similarity(typed, title), 0.9 * func.word_similarity(typed, title))
+    return list(session.scalars(select(Movie).where(likeness >= ALIKE_ENOUGH).order_by(likeness.desc(), Movie.vote_count.desc()).limit(5))), True
 
 
 def save_movies(session: Session, items: list[dict]) -> list[Movie]:

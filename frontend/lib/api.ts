@@ -47,7 +47,7 @@ export const api = {
   recommendations: (p: Record<string, string>, signal: AbortSignal) =>
     request<{ results: Movie[] }>(`/recommendations?${new URLSearchParams(p)}`, { signal }),
   movie: (id: string) => request<MovieDetail>(`/movies/${encodeURIComponent(id)}`),
-  search: (q: string, signal: AbortSignal) => request<{ results: Movie[] }>(`/search?q=${encodeURIComponent(q)}`, { signal }),
+  search: (q: string, signal: AbortSignal) => request<{ results: Movie[]; guess: boolean }>(`/search?q=${encodeURIComponent(q)}`, { signal }),
   searchMore: (q: string, signal: AbortSignal) => request<MoreResults>(`/search/more?q=${encodeURIComponent(q)}`, { signal }),
   addFromTmdb: (kind: Kind, id: number) => request<{ id: number }>(`/movies/from-tmdb/${kind}/${id}`, send('POST')),
   library: () => request<{ results: Movie[] }>('/library'),

@@ -23,7 +23,7 @@ from . import backup, imdb, updates
 from .db import SessionLocal, get_session, init_db
 from .models import LOCAL_USER, LibraryEntry, Movie, Preferences
 from .recommender import closest_titles, recommend
-from .service import choices, facet_vectors, get_indexes, library_signals, save_movies, seed, shared_themes, streaming
+from .service import choices, facet_vectors, find_titles, get_indexes, library_signals, save_movies, seed, shared_themes, streaming
 from .taxonomy import INDUSTRIES, MOODS, TASTES
 from .tmdb import TMDBClient, TMDBError, get_client, to_fields, year_of
 
@@ -255,11 +255,9 @@ SearchQuery = Annotated[str, Depends(clean_query)]
 @api.get("/search")
 def search(session: DB, q: SearchQuery):
     """Titles in the catalogue. Separate from /search/more so that these can be shown at once."""
-    local = list(session.scalars(
-        select(Movie).where(Movie.title.icontains(q, autoescape=True))
-        .order_by(func.lower(Movie.title) != q.lower(), Movie.vote_count.desc()).limit(12)))
+    local, guess = find_titles(session, q)
     entries = entries_for(session, [m.id for m in local])
-    return {"results": [card(m, entries.get(m.id)) for m in local]}
+    return {"results": [card(m, entries.get(m.id)) for m in local], "guess": guess}
 
 
 @api.get("/search/more")

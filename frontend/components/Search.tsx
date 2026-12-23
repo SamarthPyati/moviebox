@@ -23,6 +23,7 @@ export default function Search() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [found, setFound] = useState<Movie[] | null>(null);
+  const [guess, setGuess] = useState(false); // nothing has that title, so found holds similar ones
   const [extra, setExtra] = useState<MoreResults | null>(null); // from TMDB, slower, so shown when it arrives
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
@@ -37,7 +38,7 @@ export default function Search() {
     let more: ReturnType<typeof setTimeout>;
     const timer = setTimeout(() => {
       const failed = (e: unknown) => { if (!abort.signal.aborted) setError(message(e)); };
-      api.search(query, abort.signal).then((d) => setFound(d.results)).catch(failed);
+      api.search(query, abort.signal).then((d) => { setFound(d.results); setGuess(d.guess); }).catch(failed);
       more = setTimeout(() => { api.searchMore(query, abort.signal).then(setExtra).catch(failed); }, 200);
     }, 80);
     return () => { clearTimeout(timer); clearTimeout(more); abort.abort(); };
@@ -73,7 +74,8 @@ export default function Search() {
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (found?.length) { router.push(href(found[0])); close(); }
+    if (guess && !extra && !error) return; // TMDB may have the exact title, so wait for it before opening a guess
+    if (found?.length && !(guess && extra?.more.length)) { router.push(href(found[0])); close(); }
     else if (extra?.more.length) add(extra.more[0]);
   }
 
@@ -88,6 +90,7 @@ export default function Search() {
         <div className="unfold absolute inset-x-0 top-full z-20 max-h-[70vh] overflow-y-auto bg-ground pb-2 outline outline-2 outline-ink">
           {!found && !error && <p className="px-4 py-3 text-soft">Searching...</p>}
           {error && <p role="alert" className="px-4 py-3 font-semibold">{error}</p>}
+          {guess && !!found?.length && <p className="px-4 pb-1 pt-3 text-sm text-soft">Nothing in your catalogue has exactly that title. Did you mean:</p>}
           {found?.map((m) => <Link key={m.id} href={href(m)} onClick={close} className={row}><Row kind={m.kind} title={m.title} year={m.year} poster={m.poster_path} /></Link>)}
           {!!extra?.more.length && <p className="px-4 pb-1 pt-4 text-sm text-soft">Not in your catalogue yet. Open one to add it.</p>}
           {extra?.more.map((m) => <button key={m.kind + m.tmdb_id} disabled={adding} onClick={() => add(m)} className={row}><Row kind={m.kind} title={m.title} year={m.year} poster={m.poster_path} /></button>)}
