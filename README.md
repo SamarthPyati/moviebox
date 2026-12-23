@@ -48,9 +48,6 @@ Its log is `~/Library/Logs/MovieBox.log`. If you move the project folder, make t
 
 To change the code, use `./dev.sh` instead. It reloads on every edit, but needs several times the memory.
 
-See [HOSTING.md](HOSTING.md) for free ways to reach it from other devices, and
-[PERFORMANCE.md](PERFORMANCE.md) for how it is kept small and fast.
-
 ## Import films
 
 The app starts with 15 built-in films. For the full catalogue, get a free key at
