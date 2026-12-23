@@ -10,7 +10,7 @@ import { address, extend, recall, remember } from '@/lib/shown';
 import { withTransition } from '@/lib/transition';
 import { MOOD_IDS, useMood, voice } from '@/lib/mood';
 
-type Filters = { mood: string; genre: string; industry: string; rating: string; length: string; gems: boolean; mine: boolean; seed: number | null };
+type Filters = { mood: string; genre: string; industry: string; rating: string; length: string; gems: boolean; mine: boolean; saved: boolean; seed: number | null };
 // Shown at once when coming back, so that the page has its full height before the browser restores the scroll position.
 let lastOptions: Options | null = null;
 
@@ -33,7 +33,7 @@ function readFilters(kind: Kind): Filters {
   const q = new URLSearchParams(window.location.search);
   const mood = MOOD_IDS.includes(q.get('mood') ?? '') ? q.get('mood')! : 'any';
   const seed = q.get('seed');
-  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', rating: RATINGS.includes(q.get('rating') ?? '') ? q.get('rating')! : '', length: kind === 'film' && LENGTHS.includes(q.get('runtime') ?? '') ? q.get('runtime')! : '', gems: q.has('gems'), mine: q.has('mine'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
+  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', rating: RATINGS.includes(q.get('rating') ?? '') ? q.get('rating')! : '', length: kind === 'film' && LENGTHS.includes(q.get('runtime') ?? '') ? q.get('runtime')! : '', gems: q.has('gems'), mine: q.has('mine'), saved: q.has('saved'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
 }
 
 /** What to ask the server for, apart from the kind. */
@@ -46,13 +46,14 @@ function toQuery(f: Filters) {
   if (f.gems) q.discovery = 'hidden-gems';
   if (f.length) q.runtime = f.length;
   if (f.mine) q.mine = 'true';
+  if (f.saved) q.saved = 'true';
   if (f.seed !== null) q.seed = String(f.seed);
   return q;
 }
 
 const copy = {
-  film: { path: '/', loading: 'Finding films...', end: 'That is every film that fits.', empty: 'No films left that fit. Try another mood, or clear a filter.' },
-  series: { path: '/series/', loading: 'Finding series...', end: 'That is every series that fits.', empty: 'No series left that fit. Try another mood, or clear a filter.' },
+  film: { path: '/', loading: 'Finding films...', end: 'That is every film that fits.', unsaved: 'No film on your watchlist fits. Save some, or clear a filter.', empty: 'No films left that fit. Try another mood, or clear a filter.' },
+  series: { path: '/series/', loading: 'Finding series...', end: 'That is every series that fits.', unsaved: 'No series on your watchlist fits. Save some, or clear a filter.', empty: 'No series left that fit. Try another mood, or clear a filter.' },
 };
 
 export default function Discover({ kind }: { kind: Kind }) {
@@ -86,13 +87,13 @@ export default function Discover({ kind }: { kind: Kind }) {
     }).catch((e) => setError(message(e)));
   }, [kind]);
 
-  const { genre = '', industry = '', rating = '', length = '', gems = false, mine = false } = filters ?? {};
+  const { genre = '', industry = '', rating = '', length = '', gems = false, mine = false, saved = false } = filters ?? {};
   useEffect(() => { // again on each change, for the number of titles beside every choice
     const abort = new AbortController();
-    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(rating && { rating }), ...(gems && { gems: 'true' }), ...(mine && { mine: 'true' }), ...(length && { runtime: length }) }, abort.signal)
+    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(rating && { rating }), ...(gems && { gems: 'true' }), ...(mine && { mine: 'true' }), ...(length && { runtime: length }), ...(saved && { saved: 'true' }) }, abort.signal)
       .then((o) => { lastOptions = o; setOptions(o); }).catch((e) => { if (!abort.signal.aborted) setError(message(e)); });
     return () => abort.abort();
-  }, [kind, genre, industry, rating, length, gems, mine, mine && refresh]);
+  }, [kind, genre, industry, rating, length, gems, mine, saved, mine && refresh]);
 
   useEffect(() => {
     if (!filters) return;
@@ -190,6 +191,9 @@ export default function Discover({ kind }: { kind: Kind }) {
           <label className="flex cursor-pointer items-center gap-3 px-2 py-3 font-semibold">
             <input type="checkbox" checked={mine} onChange={(e) => (services.length ? set({ mine: e.target.checked }) : setChoosing(true))} className="check" />On my services
           </label>
+          <label className="flex cursor-pointer items-center gap-3 px-2 py-3 font-semibold">
+            <input type="checkbox" checked={saved} onChange={(e) => set({ saved: e.target.checked })} className="check" />From my watchlist
+          </label>
           {reacted && <button onClick={() => setRefresh((n) => n + 1)} className="btn">Update picks</button>}
         </div>
         <details className="mt-5">
@@ -236,7 +240,7 @@ export default function Discover({ kind }: { kind: Kind }) {
         </div>
       )}
       <p role="status" className="sr-only">{movies && movies.length > FIRST && `Showing ${movies.length} titles`}</p>
-      {!loading && !error && movies?.length === 0 && <p className="text-lg">{copy[kind].empty}</p>}
+      {!loading && !error && movies?.length === 0 && <p className="text-lg">{saved ? copy[kind].unsaved : copy[kind].empty}</p>}
     </>
   );
 }

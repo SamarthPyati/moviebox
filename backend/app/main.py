@@ -146,6 +146,15 @@ def on_my_services(session: Session) -> set[int]:
     return {i for i, names in streaming(session, preferences.region).items() if names & mine}
 
 
+def allowed_ids(session: Session, mine: bool, saved: bool) -> set[int] | None:
+    """The titles that "on my services" and "from my watchlist" leave, or None if neither is on."""
+    found = on_my_services(session) if mine else None
+    if saved:
+        watchlist = set(session.scalars(select(LibraryEntry.movie_id).where(LibraryEntry.user_id == LOCAL_USER, LibraryEntry.watchlist)))
+        found = watchlist if found is None else found & watchlist
+    return found
+
+
 def offered_services(session: Session, index) -> list[dict[str, Any]]:
     """The services with the most titles here, and any the user has chosen, so that those can always be unticked."""
     preferences = get_preferences(session)
@@ -169,13 +178,13 @@ def health(session: DB):
 
 @api.get("/options")
 def options(session: DB, kind: Kind = "film", genre: str | None = None, industry: str | None = None, gems: bool = False,
-            rating: MinRating = 0, runtime: MaxRuntime = None, mine: bool = False):
+            rating: MinRating = 0, runtime: MaxRuntime = None, mine: bool = False, saved: bool = False):
     """What can be chosen, with how many titles each choice would leave given the other filters."""
     if industry and industry not in INDUSTRIES:
         raise HTTPException(422, "Unknown industry")
     index = get_indexes(session)[kind]
     genres, languages, ratings, lengths = choices(index, genre, INDUSTRIES[industry][1] if industry else None, gems, rating,
-                                                  runtime, on_my_services(session) if mine else None)
+                                                  runtime, allowed_ids(session, mine, saved))
     present = set(index.languages.tolist())
     return {"moods": [{"id": k, "label": f.label} for k, f in MOODS.items()], "tastes": list(TASTES),
             "genres": [{"id": g, "label": g, "count": genres[g]} for g in sorted(frozenset().union(*index.genres))],
@@ -194,6 +203,7 @@ def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: 
                     industry: str | None = None, rating: MinRating = 0, runtime: MaxRuntime = None,
                     discovery: Literal["balanced", "hidden-gems"] = "balanced",
                     mine: Annotated[bool, Query(description="Only titles on the streaming services in your preferences")] = False,
+                    saved: Annotated[bool, Query(description="Choose from the watchlist instead of from new titles")] = False,
                     limit: int = Query(24, ge=1, le=60),
                     shown: Annotated[str, Query(pattern=r"^(\d{1,9}(,\d{1,9})*)?$", max_length=30000, description="Ids already listed, to get the ones after")] = "",
                     seed: Annotated[int | None, Query(ge=0, lt=2**32, description="Set for a random draw instead of the top matches")] = None):
@@ -203,12 +213,14 @@ def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: 
         raise HTTPException(422, "Unknown industry")
     entries = list(session.scalars(select(LibraryEntry).where(LibraryEntry.user_id == LOCAL_USER)))
     indexes = get_indexes(session)
+    # When choosing from the watchlist, being on it says nothing about which title to pick.
+    signals = library_signals([e for e in entries if not (saved and e.watchlist)])
     picks = recommend(
         indexes[kind], facet_vectors(), library=indexes[None], mood=mood, tastes=get_preferences(session).tastes, genre=genre,
-        hidden_gems=discovery == "hidden-gems", languages=INDUSTRIES[industry][1] if industry else None, min_rating=rating, max_runtime=runtime, signals=library_signals(entries),
-        exclude={e.movie_id for e in entries if e.watched or e.skipped or e.watchlist},
+        hidden_gems=discovery == "hidden-gems", languages=INDUSTRIES[industry][1] if industry else None, min_rating=rating, max_runtime=runtime, signals=signals,
+        exclude={e.movie_id for e in entries if e.watched or e.skipped or (e.watchlist and not saved)},
         watched={e.movie_id for e in entries if e.watched}, shown=[int(i) for i in shown.split(",") if i],
-        only=on_my_services(session) if mine else None, limit=limit, seed=seed,
+        only=allowed_ids(session, mine, saved), limit=limit, seed=seed,
     )
     movies = {m.id: m for m in session.scalars(select(Movie).where(Movie.id.in_([p.movie_id for p in picks])))}
     themes = shared_themes(session, [(p.movie_id, p.favourite) for p in picks if p.favourite is not None])

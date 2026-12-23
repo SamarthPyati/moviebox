@@ -134,7 +134,7 @@ The list is then chosen one title at a time (`_choose`), marking down:
 - later films in a series you have not started, unless they are far better than the first;
 - titles that all rest on the same favourite, so that each one you liked gets a fair share.
 
-Genre, industry, lowest IMDb rating, length, "hidden gems" and "on my services" are strict filters, applied before the list is chosen.
+Genre, industry, lowest IMDb rating, length, "hidden gems", "on my services" and "from my watchlist" are strict filters, applied before the list is chosen.
 
 "Show more" continues from what is listed, and takes into account anything you reacted to since.
 
@@ -148,7 +148,7 @@ Industries such as Bollywood are matched by original language (`backend/app/taxo
 [TRANSITIONS.md](TRANSITIONS.md).
 
 "Surprise me" draws at random from the best matches for the current mood and your history, with better
-matches likelier, plus about one in seven wild cards. Choosing a mood on its own shows the top matches.
+matches likelier, plus about one in seven wild cards. With "From my watchlist" ticked, it picks among the titles you saved. Choosing a mood on its own shows the top matches.
 
 ## Tests
 

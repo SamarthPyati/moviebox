@@ -152,3 +152,18 @@ def test_length_filter(client, session):
     assert count() == count(runtime=90) == {"90": 1, "120": 2, "150": 2, "180": 2}
     assert count(kind="series") == {}
     assert sum(g["count"] for g in client.get("/options", params={"runtime": 90}).json()["genres"]) == len(films[0].genres)
+
+
+def test_pick_from_watchlist(client):
+    moon, blue, upgrade = (by_title(client, t) for t in ("Moon", "Perfect Blue", "Upgrade"))
+    assert recs(client, saved=True) == []
+    client.put(f"/library/{moon}", json={"watchlist": True})
+    client.put(f"/library/{upgrade}", json={"watchlist": True})
+    client.put(f"/library/{blue}", json={"rating": 5})
+    ids = lambda **p: [m["id"] for m in recs(client, **p)]
+    assert set(ids(saved=True)) == set(ids(saved=True, seed=3)) == {moon, upgrade}
+    assert ids(saved=True, mood="adrenaline")[0] == upgrade
+    assert all("watchlist" not in m["why"] for m in recs(client, saved=True))  # a title is not its own reason
+    assert not {moon, upgrade} & set(ids())  # still left out of ordinary picks
+    assert ids(saved=True, mine=True) == []
+    assert sum(r["count"] for r in client.get("/options", params={"saved": True}).json()["lengths"][-1:]) == 2
