@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .config import WEB_DIR, settings
-from . import imdb
+from . import backup, imdb
 from .db import SessionLocal, get_session, init_db
 from .models import LOCAL_USER, LibraryEntry, Movie, Preferences
 from .recommender import closest_titles, recommend
@@ -50,6 +50,7 @@ async def lifespan(_: FastAPI):
     init_db()
     with SessionLocal() as session:
         seed(session)
+        backup.save_quietly()
         get_indexes(session)  # so the first visit is as fast as the rest
     facet_vectors()
     stop = threading.Event()
@@ -58,6 +59,7 @@ async def lifespan(_: FastAPI):
         threading.Thread(target=quit_when_unused, args=(stop, settings.quit_after_minutes * 60), name="quit-when-unused", daemon=True).start()
     yield
     stop.set()
+    backup.save_quietly()
 
 
 app = FastAPI(title="MovieBox API", version="0.2.0", lifespan=lifespan)

@@ -78,6 +78,19 @@ cd backend && .venv/bin/python -m app.ingest --languages hi kn --per-language 25
 Re-running is safe: imported films are skipped, and your ratings are kept. Restart the app after
 changing `.env`.
 
+## Backups
+
+Your ratings, lists and preferences are saved to `backend/.backups/` whenever the app starts or stops, if anything
+changed. The newest 10 are kept. Copy that folder elsewhere to be safe if the disk fails. With the app running:
+
+```bash
+cd backend
+.venv/bin/python -m app.backup                  # save one now
+.venv/bin/python -m app.backup restore          # put back the newest, or name a file
+```
+
+Restoring only changes the titles in the backup, and fetches any that are missing from the catalogue.
+
 ## IMDb ratings
 
 Ratings come from IMDb's daily file, which allows personal, non-commercial use only. While the app is
