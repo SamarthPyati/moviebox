@@ -158,6 +158,8 @@ cd backend && .venv/bin/python -m pytest -q tests   # uses a separate moviebox_t
 cd frontend && npm run lint
 ```
 
+GitHub runs these, and builds the pages, on every push and pull request (`.github/workflows/tests.yml`).
+
 ## Before making it public
 
 There is no login, and the local database trusts local connections. Public use needs accounts, rate
