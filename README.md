@@ -75,6 +75,15 @@ To add more films in particular languages, for example Hindi and Kannada:
 cd backend && .venv/bin/python -m app.ingest --languages hi kn --per-language 250
 ```
 
+`--limit` is the size to reach, so once the catalogue is that big a larger number is needed to add more.
+
+Recent releases are added by themselves: once a week, while the app is running, it looks for the most noticed films
+and series of the past year. To do it now:
+
+```bash
+cd backend && .venv/bin/python -m app.ingest --new
+```
+
 Re-running is safe: imported films are skipped, and your ratings are kept. Restart the app after
 changing `.env`.
 

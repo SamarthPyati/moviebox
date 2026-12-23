@@ -1,14 +1,17 @@
-"""Backups."""
+"""Backups and new releases."""
 import json
+from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import delete, select
 
-from app import backup, imdb
+from app import backup, imdb, updates
+from app.ingest import run, run_new
 from app.models import LibraryEntry, Movie, Preferences
 from app.service import save_movies
-from app.tmdb import to_fields
-from test_tmdb import details, fake, series  # noqa: F401
+from app.tmdb import TMDBClient, to_fields
+from test_tmdb import KEY, details, fake, handler, series  # noqa: F401
 
 
 @pytest.fixture(autouse=True)
@@ -67,3 +70,36 @@ def test_restore_into_a_new_catalogue(session, fake):
     after = backup.snapshot(session)
     strip = lambda s: sorted((e["kind"], e["tmdb_id"] or 0, e["rating"], e["updated_at"]) for e in s["library"])
     assert strip(after) == strip(before) and after["preferences"] == before["preferences"]
+
+
+def test_new_releases_top_up_a_full_catalogue(session, fake):
+    assert run_new(fake, session) == 0  # nothing was imported yet, so there is nothing to keep current
+    run(fake, session, limit=30)
+    asked = []
+
+    def new(request):
+        if "/discover/" in request.url.path:
+            asked.append(dict(request.url.params))
+            return httpx.Response(200, json={"results": [{"id": 9001}, {"id": 9002}] if request.url.params["page"] == "1" else []})
+        return handler(request)
+
+    client = TMDBClient(KEY, httpx.MockTransport(new))
+    assert run_new(client, session) == 2 and run_new(client, session) == 0
+    assert all(p["primary_release_date.lte"] == str(datetime.now(UTC).date()) for p in asked)
+
+
+def test_updates_run_weekly_and_are_retried_after_a_failure(session, fake, monkeypatch):
+    ran = []
+    monkeypatch.setattr(updates, "run_new", lambda *a: ran.append(1) or 0)
+    updates.run_once(fake)
+    updates.run_once(fake)
+    assert len(ran) == 1
+    imdb.write_state(new_titles_at=(datetime.now(UTC) - timedelta(days=8)).isoformat())
+
+    def fail(*_):
+        raise RuntimeError
+
+    monkeypatch.setattr(updates, "run_new", fail)
+    with pytest.raises(RuntimeError):
+        updates.run_once(fake)
+    assert updates.new_titles_due()

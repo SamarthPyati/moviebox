@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .config import WEB_DIR, settings
-from . import backup, imdb
+from . import backup, imdb, updates
 from .db import SessionLocal, get_session, init_db
 from .models import LOCAL_USER, LibraryEntry, Movie, Preferences
 from .recommender import closest_titles, recommend
@@ -55,6 +55,7 @@ async def lifespan(_: FastAPI):
     facet_vectors()
     stop = threading.Event()
     threading.Thread(target=imdb.run_scheduler, args=(stop,), name="imdb-scheduler", daemon=True).start()
+    threading.Thread(target=updates.run_scheduler, args=(stop,), name="catalogue-updates", daemon=True).start()
     if settings.quit_after_minutes:
         threading.Thread(target=quit_when_unused, args=(stop, settings.quit_after_minutes * 60), name="quit-when-unused", daemon=True).start()
     yield

@@ -3,6 +3,7 @@
     python -m app.ingest --limit 3000                          a varied catalogue
     python -m app.ingest --languages hi kn ta --per-language 250   top up particular languages
     python -m app.ingest --series --limit 2000                 series
+    python -m app.ingest --new                                 recent releases, which the app also does by itself once a week
     python -m app.ingest --audience                            what the same people enjoy, for titles imported before this was stored
 
 Safe to stop and re-run: films already imported are skipped.
@@ -10,6 +11,7 @@ Safe to stop and re-run: films already imported are skipped.
 import argparse
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from itertools import islice, zip_longest
 
 from sqlalchemy import select, update
@@ -114,6 +116,30 @@ def run_languages(client: TMDBClient, session: Session, languages: list[str], pe
         return import_films(client, session, pool, [i for i in ids if i not in have])
 
 
+NEW_FOR = timedelta(days=365)  # long enough for a small film to gather votes and be noticed
+NEW_PAGES = 5  # of 20, for each of the two lists
+# (votes needed, votes needed by Indian titles, which get fewer), the names of the date filters, and other filters
+NEW = {"film": (100, 5, "primary_release_date", {}), "series": (30, 3, "first_air_date", {"without_genres": NOT_SERIES})}
+
+
+def run_new(client: TMDBClient, session: Session) -> int:
+    """The most noticed releases of the past year. Only tops up kinds that were imported before."""
+    today = datetime.now(UTC).date()
+    added = 0
+    for kind, (votes, indian_votes, date, extra) in NEW.items():
+        have = imported_ids(session, kind)
+        if not have:
+            continue
+        period = {f"{date}.gte": str(today - NEW_FOR), f"{date}.lte": str(today), "sort_by": "vote_count.desc", **extra}
+        lists = [{**period, "vote_count.gte": votes}, {**period, "vote_count.gte": indian_votes, "with_original_language": INDIAN}]
+        with ThreadPoolExecutor(4) as pool:
+            pages = pool.map(lambda job: client.discover(job[1], kind, **job[0]), [(params, page) for params in lists for page in range(1, NEW_PAGES + 1)])
+            ids = dict.fromkeys(m["id"] for page in pages for m in page)
+            if todo := [i for i in ids if i not in have]:
+                added += import_films(client, session, pool, todo, kind)
+    return added
+
+
 def imported_ids(session: Session, kind: str = "film") -> set[int]:
     return set(session.scalars(select(Movie.tmdb_id).where(Movie.kind == kind, Movie.tmdb_id.is_not(None))))
 
@@ -164,6 +190,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Import films from TMDB")
     parser.add_argument("--limit", type=int, default=3000, help="target catalogue size")
     parser.add_argument("--series", action="store_true", help="import series instead of films")
+    parser.add_argument("--new", action="store_true", help="add the most noticed films and series of the past year")
     parser.add_argument("--audience", action="store_true", help="only fetch what the same people enjoy, where missing; then restart the app")
     parser.add_argument("--languages", nargs="+", metavar="CODE", help="only top up these languages, such as hi kn ta")
     parser.add_argument("--per-language", type=int, default=250)
@@ -178,7 +205,9 @@ def main() -> None:
             if args.audience:
                 print(f"Done: {fill_audience(client, session)} updated.")
                 return
-            if args.series:
+            if args.new:
+                added = run_new(client, session)
+            elif args.series:
                 added = run_series(client, session, args.limit)
             else:
                 added = run_languages(client, session, args.languages, args.per_language) if args.languages else run(client, session, args.limit)

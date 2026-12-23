@@ -85,7 +85,7 @@ def apply_ratings(session: Session, movie_ids: list[int] | None = None) -> int:
     query = select(Movie.id, Movie.imdb_id, Movie.imdb_rating, Movie.imdb_votes).where(Movie.imdb_id.is_not(None))
     if movie_ids is not None:
         query = query.where(Movie.id.in_(movie_ids))
-    films = session.execute(query).all()
+    films = session.execute(query.order_by(Movie.id)).all()  # in order, so that two updates at once cannot block each other
     ratings = read_ratings({m.imdb_id for m in films}, FILE)
     rows, changed = [], 0
     for m in films:
