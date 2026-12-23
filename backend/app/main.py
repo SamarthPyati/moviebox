@@ -30,7 +30,9 @@ from .tmdb import TMDBClient, TMDBError, get_client, to_fields, year_of
 Kind = Literal["film", "series"]
 log = logging.getLogger("uvicorn.error")
 RATING_STEPS = (6, 7, 7.5, 8, 8.5, 9)  # the lowest IMDb ratings offered
+LENGTHS = {90: "Up to 1½ hours", 120: "Up to 2 hours", 150: "Up to 2½ hours", 180: "Up to 3 hours"}
 MinRating = Annotated[float, Query(ge=0, le=10, description="Lowest IMDb rating. Leaves out titles without one.")]
+MaxRuntime = Annotated[int | None, Query(ge=1, le=1000, description="Longest, in minutes. Leaves out titles of unknown length.")]
 SERVICES_SHOWN = 24
 REFRESH_AFTER = timedelta(days=3)  # streaming availability changes often
 
@@ -167,13 +169,13 @@ def health(session: DB):
 
 @api.get("/options")
 def options(session: DB, kind: Kind = "film", genre: str | None = None, industry: str | None = None, gems: bool = False,
-            rating: MinRating = 0, mine: bool = False):
+            rating: MinRating = 0, runtime: MaxRuntime = None, mine: bool = False):
     """What can be chosen, with how many titles each choice would leave given the other filters."""
     if industry and industry not in INDUSTRIES:
         raise HTTPException(422, "Unknown industry")
     index = get_indexes(session)[kind]
-    genres, languages, ratings = choices(index, genre, INDUSTRIES[industry][1] if industry else None, gems, rating,
-                                         on_my_services(session) if mine else None)
+    genres, languages, ratings, lengths = choices(index, genre, INDUSTRIES[industry][1] if industry else None, gems, rating,
+                                                  runtime, on_my_services(session) if mine else None)
     present = set(index.languages.tolist())
     return {"moods": [{"id": k, "label": f.label} for k, f in MOODS.items()], "tastes": list(TASTES),
             "genres": [{"id": g, "label": g, "count": genres[g]} for g in sorted(frozenset().union(*index.genres))],
@@ -181,12 +183,15 @@ def options(session: DB, kind: Kind = "film", genre: str | None = None, industry
                            for k, (label, langs) in INDUSTRIES.items() if langs & present],
             "ratings": [{"id": f"{step:g}", "label": f"{step:g} and up", "count": sum(n for r, n in ratings.items() if r >= step)}
                         for step in RATING_STEPS],
+            # Series are left out: many have no known episode length.
+            "lengths": [{"id": str(most), "label": label, "count": sum(n for r, n in lengths.items() if r <= most)}
+                        for most, label in LENGTHS.items()] if kind == "film" else [],
             "services": offered_services(session, index)}
 
 
 @api.get("/recommendations")
 def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: str | None = None,
-                    industry: str | None = None, rating: MinRating = 0,
+                    industry: str | None = None, rating: MinRating = 0, runtime: MaxRuntime = None,
                     discovery: Literal["balanced", "hidden-gems"] = "balanced",
                     mine: Annotated[bool, Query(description="Only titles on the streaming services in your preferences")] = False,
                     limit: int = Query(24, ge=1, le=60),
@@ -200,7 +205,7 @@ def recommendations(session: DB, kind: Kind = "film", mood: str = "any", genre: 
     indexes = get_indexes(session)
     picks = recommend(
         indexes[kind], facet_vectors(), library=indexes[None], mood=mood, tastes=get_preferences(session).tastes, genre=genre,
-        hidden_gems=discovery == "hidden-gems", languages=INDUSTRIES[industry][1] if industry else None, min_rating=rating, signals=library_signals(entries),
+        hidden_gems=discovery == "hidden-gems", languages=INDUSTRIES[industry][1] if industry else None, min_rating=rating, max_runtime=runtime, signals=library_signals(entries),
         exclude={e.movie_id for e in entries if e.watched or e.skipped or e.watchlist},
         watched={e.movie_id for e in entries if e.watched}, shown=[int(i) for i in shown.split(",") if i],
         only=on_my_services(session) if mine else None, limit=limit, seed=seed,

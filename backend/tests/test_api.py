@@ -136,3 +136,19 @@ def test_search_forgives_punctuation_accents_and_typos(client, session):
     assert found("intersteler") == (["Interstellar"], True)
     assert found("zzzzqqqq") == ([], True)
     assert found("xqz") == ([], False)
+
+
+def test_length_filter(client, session):
+    films = list(session.scalars(select(Movie).order_by(Movie.id)))
+    for film, runtime in zip(films, (85, 120, None, *[200] * 12)):
+        film.runtime = runtime
+        film.imdb_votes = 1  # so that the catalogue in memory is read again
+    session.commit()
+    titles = lambda **p: {m["title"] for m in recs(client, **p)}
+    assert titles(runtime=90) == {films[0].title}
+    assert titles(runtime=120) == titles(runtime=120, seed=1) == {films[0].title, films[1].title}
+    assert len(titles()) == 15  # unknown lengths are only left out when asked
+    count = lambda **p: {c["id"]: c["count"] for c in client.get("/options", params=p).json()["lengths"]}
+    assert count() == count(runtime=90) == {"90": 1, "120": 2, "150": 2, "180": 2}
+    assert count(kind="series") == {}
+    assert sum(g["count"] for g in client.get("/options", params={"runtime": 90}).json()["genres"]) == len(films[0].genres)

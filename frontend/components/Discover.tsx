@@ -10,7 +10,7 @@ import { address, extend, recall, remember } from '@/lib/shown';
 import { withTransition } from '@/lib/transition';
 import { MOOD_IDS, useMood, voice } from '@/lib/mood';
 
-type Filters = { mood: string; genre: string; industry: string; rating: string; gems: boolean; mine: boolean; seed: number | null };
+type Filters = { mood: string; genre: string; industry: string; rating: string; length: string; gems: boolean; mine: boolean; seed: number | null };
 // Shown at once when coming back, so that the page has its full height before the browser restores the scroll position.
 let lastOptions: Options | null = null;
 
@@ -25,14 +25,15 @@ const scripts: Record<string, [native: string, lang: string]> = {
 };
 
 const RATINGS = ['6', '7', '7.5', '8', '8.5', '9']; // as offered by the server
+const LENGTHS = ['90', '120', '150', '180'];
 const roll = () => Math.floor(Math.random() * 2 ** 32);
 
 // Kept in the address so that going back from a film shows the same draw.
-function readFilters(): Filters {
+function readFilters(kind: Kind): Filters {
   const q = new URLSearchParams(window.location.search);
   const mood = MOOD_IDS.includes(q.get('mood') ?? '') ? q.get('mood')! : 'any';
   const seed = q.get('seed');
-  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', rating: RATINGS.includes(q.get('rating') ?? '') ? q.get('rating')! : '', gems: q.has('gems'), mine: q.has('mine'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
+  return { mood, genre: q.get('genre') ?? '', industry: q.get('industry') ?? '', rating: RATINGS.includes(q.get('rating') ?? '') ? q.get('rating')! : '', length: kind === 'film' && LENGTHS.includes(q.get('runtime') ?? '') ? q.get('runtime')! : '', gems: q.has('gems'), mine: q.has('mine'), seed: seed && /^\d{1,10}$/.test(seed) && +seed < 2 ** 32 ? +seed : mood === 'any' ? roll() : null };
 }
 
 /** What to ask the server for, apart from the kind. */
@@ -43,6 +44,7 @@ function toQuery(f: Filters) {
   if (f.industry) q.industry = f.industry;
   if (f.rating) q.rating = f.rating;
   if (f.gems) q.discovery = 'hidden-gems';
+  if (f.length) q.runtime = f.length;
   if (f.mine) q.mine = 'true';
   if (f.seed !== null) q.seed = String(f.seed);
   return q;
@@ -59,7 +61,7 @@ export default function Discover({ kind }: { kind: Kind }) {
   const [tastes, setTastes] = useState<string[]>([]);
   const [services, setServices] = useState<string[]>([]);
   const [choosing, setChoosing] = useState(false); // the list of services is open
-  const [filters, setFilters] = useState<Filters | null>(() => before && readFilters());
+  const [filters, setFilters] = useState<Filters | null>(() => before && readFilters(kind));
   const [refresh, setRefresh] = useState(0);
   const [reacted, setReacted] = useState(false);
   const [movies, setMovies] = useState<Movie[] | null>(before?.movies ?? null);
@@ -76,7 +78,7 @@ export default function Discover({ kind }: { kind: Kind }) {
   const set = (change: Partial<Filters>) => setFilters((f) => f && { ...f, ...change });
 
   useEffect(() => {
-    setFilters(readFilters());
+    setFilters(readFilters(kind));
     api.preferences().then((p) => {
       setTastes(p.tastes);
       setServices(p.services);
@@ -84,13 +86,13 @@ export default function Discover({ kind }: { kind: Kind }) {
     }).catch((e) => setError(message(e)));
   }, [kind]);
 
-  const { genre = '', industry = '', rating = '', gems = false, mine = false } = filters ?? {};
+  const { genre = '', industry = '', rating = '', length = '', gems = false, mine = false } = filters ?? {};
   useEffect(() => { // again on each change, for the number of titles beside every choice
     const abort = new AbortController();
-    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(rating && { rating }), ...(gems && { gems: 'true' }), ...(mine && { mine: 'true' }) }, abort.signal)
+    api.options({ kind, ...(genre && { genre }), ...(industry && { industry }), ...(rating && { rating }), ...(gems && { gems: 'true' }), ...(mine && { mine: 'true' }), ...(length && { runtime: length }) }, abort.signal)
       .then((o) => { lastOptions = o; setOptions(o); }).catch((e) => { if (!abort.signal.aborted) setError(message(e)); });
     return () => abort.abort();
-  }, [kind, genre, industry, rating, gems, mine, mine && refresh]);
+  }, [kind, genre, industry, rating, length, gems, mine, mine && refresh]);
 
   useEffect(() => {
     if (!filters) return;
@@ -181,6 +183,7 @@ export default function Discover({ kind }: { kind: Kind }) {
           <Choice label="Industry" any="Any industry" find="Find an industry or language" value={industry} onChange={(i) => set({ industry: i })}
             items={(options?.industries ?? []).map((i) => ({ ...i, native: scripts[i.id]?.[0], lang: scripts[i.id]?.[1] }))} />
           <Choice label="IMDb rating" any="Any IMDb rating" prefix="IMDb " value={rating} onChange={(r) => set({ rating: r })} items={options?.ratings ?? []} />
+          {kind === 'film' && <Choice label="Length" any="Any length" value={length} onChange={(l) => set({ length: l })} items={options?.lengths ?? []} />}
           <label className="flex cursor-pointer items-center gap-3 px-2 py-3 font-semibold">
             <input type="checkbox" checked={filters?.gems ?? false} onChange={(e) => set({ gems: e.target.checked })} className="check" />Hidden gems only
           </label>

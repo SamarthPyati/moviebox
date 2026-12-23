@@ -39,7 +39,7 @@ def _load(session: Session) -> dict[str | None, Index]:
     # vector_send is pgvector's binary form: a 4-byte header, then big-endian floats. Far cheaper than text.
     rows = session.execute(select(
         Movie.kind, Movie.id, func.vector_send(Movie.embedding, type_=LargeBinary).label("vector"), Movie.title, Movie.genres,
-        Movie.moods, Movie.quality, Movie.hidden_gem, Movie.language, Movie.year, Movie.imdb_rating,
+        Movie.moods, Movie.quality, Movie.hidden_gem, Movie.language, Movie.year, Movie.imdb_rating, Movie.runtime,
         Movie.collection_id, Movie.directors, Movie.tmdb_id, Movie.related,
         func.jsonb_path_query_array(Movie.cast, cast("$[0 to 2].name", JSONPATH), type_=JSONB).label("leads"),
     ).order_by(Movie.kind, Movie.id)).all()
@@ -67,6 +67,7 @@ def _load(session: Session) -> dict[str | None, Index]:
             hidden_gem=np.array([r.hidden_gem for r in chunk], dtype=bool),
             languages=np.array([r.language for r in chunk], dtype=str),
             ratings=np.array([r.imdb_rating or 0 for r in chunk], dtype=float),
+            runtimes=np.array([r.runtime or 0 for r in chunk], dtype=int),
             years=np.array([r.year or 0 for r in chunk], dtype=int),
             collections=np.array([r.collection_id or 0 for r in chunk], dtype=int),
             directors=[frozenset(r.directors) for r in chunk],
@@ -136,21 +137,25 @@ def shared_themes(session: Session, pairs: list[tuple[int, int]]) -> dict[int, l
     return {a: [k.split(" (")[0] for k in keywords[b] if k in set(keywords[a]) and not skip(k)][:3] for a, b in pairs}
 
 
-def choices(index: Index, genre: str | None, languages: Iterable[str] | None, hidden_gems: bool,
-            min_rating: float, only: set[int] | None = None) -> tuple[Counter, Counter, Counter]:
-    """How many titles each genre, language and IMDb rating would give, with the other filters as they are."""
-    genres, spoken, ratings = Counter(), Counter(), Counter()
-    for i, g, language, gem, rating in zip(index.ids.tolist(), index.genres, index.languages.tolist(), index.hidden_gem.tolist(), index.ratings.tolist()):
+def choices(index: Index, genre: str | None, languages: Iterable[str] | None, hidden_gems: bool, min_rating: float,
+            max_runtime: int | None = None, only: set[int] | None = None) -> tuple[Counter, Counter, Counter, Counter]:
+    """How many titles each genre, language, IMDb rating and length would give, with the other filters as they are."""
+    genres, spoken, ratings, lengths = Counter(), Counter(), Counter(), Counter()
+    for i, g, language, gem, rating, runtime in zip(index.ids.tolist(), index.genres, index.languages.tolist(), index.hidden_gem.tolist(),
+                                                    index.ratings.tolist(), index.runtimes.tolist()):
         if hidden_gems and not gem or only is not None and i not in only:
             continue
         in_language, in_genre, rated = not languages or language in languages, not genre or genre in g, rating >= min_rating
-        if in_language and rated:
+        short = not max_runtime or 0 < runtime <= max_runtime
+        if in_language and rated and short:
             genres.update(g)
-        if in_genre and rated:
+        if in_genre and rated and short:
             spoken[language] += 1
-        if in_genre and in_language:
+        if in_genre and in_language and short:
             ratings[rating] += 1
-    return genres, spoken, ratings
+        if in_genre and in_language and rated and runtime:
+            lengths[runtime] += 1
+    return genres, spoken, ratings, lengths
 
 
 def _plain(text):

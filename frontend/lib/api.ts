@@ -20,7 +20,7 @@ export type MovieDetail = Movie & {
 export type TmdbHit = { tmdb_id: number; kind: Kind; title: string; year: number | null; poster_path: string | null };
 export type MoreResults = { more: TmdbHit[]; warning: string | null };
 export type Counted = { id: string; label: string; count: number };
-export type Options = { moods: { id: string; label: string }[]; tastes: string[]; genres: Counted[]; industries: Counted[]; ratings: Counted[]; services: Counted[] };
+export type Options = { moods: { id: string; label: string }[]; tastes: string[]; genres: Counted[]; industries: Counted[]; ratings: Counted[]; lengths: Counted[]; services: Counted[] };
 export type Ratings = { running: boolean; auto: boolean; checked_at: string | null; changed: number | null; error: string | null };
 export type Preferences = { tastes: string[]; region: string; services: string[] };
 
